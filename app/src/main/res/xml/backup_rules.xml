@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 und aelter (Auto Backup).
+
+    Gesichert wird ausschliesslich WattenPrefs.xml - also Spielstaende
+    und Historie.
+
+    Ein <exclude> fuer den Export-Ordner ist nicht noetig: sobald hier
+    ein <include> steht, ist alles Uebrige ohnehin ausgeschlossen. Der
+    Export liegt zudem im Cache-Verzeichnis, das nie gesichert wird.
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="WattenPrefs.xml"/>
+</full-backup-content>

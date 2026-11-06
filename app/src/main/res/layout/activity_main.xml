@@ -1,0 +1,506 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Der aeussere Container traegt die ID rootLayout. MainActivity haengt
+    dort einen WindowInsets-Listener ein, der den Platz fuer Status- und
+    Navigationsleiste zur Laufzeit als Padding setzt.
+    Deshalb hier KEINE festen Werte wie paddingTop="50dp" mehr - die
+    haben auf Geraeten mit 3-Knopf-Navigation den unteren Button unter
+    die Systemleiste geschoben.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#080808">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="6dp"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:alpha="0.5"
+            android:letterSpacing="0.4"
+            android:text="@string/wattscore"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnUndo"
+            style="@style/PointButton"
+            android:layout_width="50dp"
+            android:layout_height="36dp"
+            android:text="@string/icon_undo"
+            android:contentDescription="@string/cd_undo"
+            android:textSize="17sp"
+            android:backgroundTint="#181818"
+            android:textColor="#AAAAAA"
+            android:layout_marginEnd="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
+
+        <Button
+            android:id="@+id/btnHistory"
+            style="@style/PointButton"
+            android:layout_width="50dp"
+            android:layout_height="36dp"
+            android:text="@string/icon_history"
+            android:contentDescription="@string/cd_history"
+            android:textSize="17sp"
+            android:backgroundTint="#181818"
+            android:textColor="#AAAAAA"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:fadingEdgeLength="0dp"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="6dp">
+
+        <LinearLayout
+            android:id="@+id/tabStrip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:alpha="0.30"
+        android:gravity="center_horizontal"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="6dp"
+        android:text="@string/hint_tabs"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginRight="4dp">
+
+            <LinearLayout
+                android:id="@+id/cardTeam1"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:background="@drawable/card_team1"
+                android:gravity="center_horizontal"
+                android:paddingTop="10dp"
+                android:paddingBottom="8dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <TextView
+                    android:id="@+id/tvTeam1Name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/team1_default"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:letterSpacing="0.15"
+                    android:textStyle="bold"
+                    android:alpha="0.92" />
+
+                <TextView
+                    android:id="@+id/tvScore1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textColor="#FFFFFF"
+                    android:textSize="96sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:includeFontPadding="false" />
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="7dp"
+                    android:background="@drawable/progress_track"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="3dp">
+
+                    <View
+                        android:id="@+id/progressBar1"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/progress_fill_white" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvStatus1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="18dp"
+                    android:text=""
+                    android:textSize="10sp"
+                    android:letterSpacing="0.2"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/moveLog1"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="top|center_horizontal"
+                    android:paddingTop="4dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hint_rename"
+                    android:textColor="#FFFFFF"
+                    android:textSize="8sp"
+                    android:alpha="0.24" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="5dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="4dp">
+
+                    <Button
+                        android:id="@+id/btn2Team1"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+2"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#EEEEEE"
+                        android:layout_marginRight="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+
+                    <Button
+                        android:id="@+id/btn3Team1"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+3"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#EEEEEE"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="4dp">
+
+                    <Button
+                        android:id="@+id/btn4Team1"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+4"
+                        android:textSize="21sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#CCCCCC"
+                        android:layout_marginRight="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+
+                    <Button
+                        android:id="@+id/btn5Team1"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+5"
+                        android:textSize="21sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#CCCCCC"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnMinus2Team1"
+                    style="@style/PointButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:text="-2"
+                    android:textSize="21sp"
+                    android:textStyle="bold"
+                    android:backgroundTint="#1A0808"
+                    android:textColor="#FF5555"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="#1A1A1A" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginLeft="4dp">
+
+            <LinearLayout
+                android:id="@+id/cardTeam2"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:background="@drawable/card_team2"
+                android:gravity="center_horizontal"
+                android:paddingTop="10dp"
+                android:paddingBottom="8dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <TextView
+                    android:id="@+id/tvTeam2Name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/team2_default"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:letterSpacing="0.15"
+                    android:textStyle="bold"
+                    android:alpha="0.92" />
+
+                <TextView
+                    android:id="@+id/tvScore2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textColor="#FFFFFF"
+                    android:textSize="96sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:includeFontPadding="false" />
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="7dp"
+                    android:background="@drawable/progress_track"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="3dp">
+
+                    <View
+                        android:id="@+id/progressBar2"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/progress_fill_white" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvStatus2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="18dp"
+                    android:text=""
+                    android:textSize="10sp"
+                    android:letterSpacing="0.2"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/moveLog2"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="top|center_horizontal"
+                    android:paddingTop="4dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hint_rename"
+                    android:textColor="#FFFFFF"
+                    android:textSize="8sp"
+                    android:alpha="0.24" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="5dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="4dp">
+
+                    <Button
+                        android:id="@+id/btn2Team2"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+2"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#EEEEEE"
+                        android:layout_marginRight="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+
+                    <Button
+                        android:id="@+id/btn3Team2"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+3"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#EEEEEE"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="4dp">
+
+                    <Button
+                        android:id="@+id/btn4Team2"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+4"
+                        android:textSize="21sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#CCCCCC"
+                        android:layout_marginRight="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+
+                    <Button
+                        android:id="@+id/btn5Team2"
+                        style="@style/PointButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="+5"
+                        android:textSize="21sp"
+                        android:textStyle="bold"
+                        android:backgroundTint="#1E1E1E"
+                        android:textColor="#CCCCCC"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnMinus2Team2"
+                    style="@style/PointButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:text="-2"
+                    android:textSize="21sp"
+                    android:textStyle="bold"
+                    android:backgroundTint="#1A0808"
+                    android:textColor="#FF5555"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="10dp">
+
+        <Button
+            android:id="@+id/btnMenu"
+            style="@style/PointButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:backgroundTint="#141414"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="@string/icon_more"
+            android:contentDescription="@string/cd_more"
+            android:textColor="#555555"
+            android:textSize="22sp"
+            app:cornerRadius="12dp" />
+
+        <Button
+            android:id="@+id/btnSaveGame"
+            style="@style/PointButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="3"
+            android:backgroundTint="#FFFFFF"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:letterSpacing="0.08"
+            android:text="@string/btn_finish_game"
+            android:textColor="#000000"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:translationY="-2dp"
+            app:cornerRadius="12dp" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Watten" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="colorPrimaryVariant">#0D0D0D</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="android:windowBackground">#0D0D0D</item>
+
+        <!--
+            android:statusBarColor und android:navigationBarColor werden ab
+            API 35 (Android 15) ignoriert - Edge-to-Edge ist dort erzwungen.
+            Die Systemleisten sind transparent, den Hintergrund liefert das
+            Layout. Gesetzt wird nur noch, ob die Icons hell oder dunkel sind.
+        -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <!-- Kein automatischer Aufhell-Schleier hinter den Systemleisten -->
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+
+    <style name="PointButton" parent="Widget.MaterialComponents.Button">
+        <item name="cornerRadius">10dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <style name="DarkDialog" parent="Theme.MaterialComponents.Dialog.Alert">
+        <item name="colorSurface">#1A1A1A</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="buttonBarPositiveButtonStyle">@style/DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/DialogButtonNeg</item>
+        <item name="buttonBarNeutralButtonStyle">@style/DialogButtonNeutral</item>
+    </style>
+
+    <style name="DialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textColor">#FFFFFF</item>
+    </style>
+
+    <style name="DialogButtonNeg" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textColor">#AAAAAA</item>
+    </style>
+
+    <style name="DialogButtonNeutral" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textColor">#CCCCCC</item>
+    </style>
+</resources>

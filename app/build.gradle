@@ -1,0 +1,82 @@
+plugins {
+    id 'com.android.application'
+}
+
+// ------------------------------------------------------------------
+//  Signatur-Daten werden aus keystore.properties im Projekt-Hauptordner
+//  gelesen. Diese Datei enthaelt das Passwort im Klartext und darf
+//  deshalb NICHT in ein Git-Repository (siehe .gitignore).
+// ------------------------------------------------------------------
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+android {
+    namespace 'com.watten.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.watten.app"
+        minSdk 26
+        targetSdk 36
+        versionCode 5
+        versionName "1.2"
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+
+        // ------------------------------------------------------------------
+        //  Nur zum Testen: identisch zu 'release', aber ohne R8/Minify.
+        //
+        //  Damit laesst sich der kritische Upgrade-Pfad pruefen, ohne die
+        //  App deinstallieren zu muessen:
+        //    1. Variante 'releaseNoMinify' installieren, Daten anlegen
+        //    2. Variante 'release' installieren
+        //  Beide sind mit demselben Schluessel signiert und haben dieselbe
+        //  applicationId - Android macht daraus ein normales Update und
+        //  behaelt die Daten. Bleibt die Historie erhalten, greifen die
+        //  ProGuard-Regeln fuer Gson.
+        //
+        //  Diese Variante wird NIE hochgeladen, sie ist reines Werkzeug.
+        // ------------------------------------------------------------------
+        releaseNoMinify {
+            initWith release
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+            matchingFallbacks = ['release']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
+}

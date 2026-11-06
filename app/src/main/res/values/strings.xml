@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WattScore</string>
+
+    <!-- Symbol-Buttons -->
+    <string name="icon_undo">&#x21A9;</string>
+    <string name="icon_history">&#x2630;</string>
+    <string name="icon_more">&#x22EF;</string>
+    <string name="icon_back">&#x2190;</string>
+
+    <!-- Vorlesbare Beschreibungen fuer TalkBack (die Symbole allein
+         werden sonst als unverstaendliche Zeichen vorgelesen) -->
+    <string name="cd_undo">Letzte Eingabe r&#x00FC;ckg&#x00E4;ngig machen</string>
+    <string name="cd_history">Spielhistorie &#x00F6;ffnen</string>
+    <string name="cd_more">Weitere Optionen</string>
+    <string name="cd_back">Zur&#x00FC;ck</string>
+
+    <!-- Hinweise -->
+    <string name="hint_tabs">Tab lange dr&#x00FC;cken = umbenennen oder l&#x00F6;schen</string>
+    <string name="hint_rename">lang dr&#x00FC;cken = umbenennen</string>
+    <string name="history_overview_hint">Tippen = Paarung &#x00F6;ffnen   |   Export/Import = gesamte Historie</string>
+    <string name="history_detail_hint">Lang dr&#x00FC;cken auf ein Spiel = l&#x00F6;schen</string>
+
+    <!-- Oberflaeche -->
+    <string name="wattscore">WATTSCORE</string>
+    <string name="title_history">SPIELHISTORIE</string>
+    <string name="team1_default">TEAM 1</string>
+    <string name="team2_default">TEAM 2</string>
+    <string name="btn_finish_game">SPIEL BEENDEN</string>
+</resources>

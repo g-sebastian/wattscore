@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12 und neuer.
+
+    cloud-backup    = Sicherung in Google Drive
+    device-transfer = Uebertragung auf ein neues Geraet
+
+    In beiden Faellen wird nur WattenPrefs.xml uebernommen (Spielstaende
+    und Historie). Alles nicht Aufgefuehrte ist automatisch ausgenommen.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="WattenPrefs.xml"/>
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="WattenPrefs.xml"/>
+    </device-transfer>
+</data-extraction-rules>
