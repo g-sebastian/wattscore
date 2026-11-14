@@ -1,82 +1,49 @@
-# 🃏 Watten App – Android
+# WattScore
 
-Eine einfache Watten-Punktezähl-App für Android (Pixel 8).
+An Android score-keeping app for **Watten**, the traditional Bavarian/Austrian card game.
+
+<p float="left">
+  <img src="docs/screenshot-main.png" alt="Scoreboard" width="260" />
+  <img src="docs/screenshot-history.png" alt="Game history" width="260" />
+</p>
 
 ## Features
-- ✅ Punkte vergeben: +2, +3, +4, +5 und -2 pro Team
-- ✅ Anzeige „GESPANNT" ab 13 Punkten (orange)
-- ✅ Anzeige „GEWONNEN" ab 15 Punkten (gold) mit Speicher-Dialog
-- ✅ Spielhistorie lokal gespeichert (SharedPreferences)
-- ✅ Gesamtstatistik: wer hat wie viele Spiele gewonnen
-- ✅ Teamnamen anpassen (lang drücken auf den Namen)
-- ✅ Dark-Mode Design
 
----
+- Award points per team with one tap: **+2, +3, +4, +5** or **−2**
+- **"Gespannt"** indicator once a team reaches 13 points
+- Win detection at **15 points**, with the option to save the game
+- **Game history**, stored locally on the device
+- **Win statistics** across all saved games
+- **Rename teams** with a long press on the team name
+- Dark mode design
 
-## Setup (Android Studio)
+## Tech stack
 
-### Voraussetzungen
-1. **Android Studio** herunterladen: https://developer.android.com/studio
-2. Beim ersten Start: Android SDK installieren (automatisch angeboten)
+- **Java 17**, Android SDK (min SDK 26, target SDK 36)
+- AndroidX AppCompat, Material Components
+- Gson + SharedPreferences for local persistence
+- Gradle, with R8 minification for release builds
 
-### Projekt öffnen
-1. Diesen Ordner `WattenApp/` in Android Studio öffnen:
-   `File → Open → WattenApp Ordner auswählen`
-2. Warten bis Gradle sync abgeschlossen ist (~1-2 Min)
-
-### Auf Pixel 8 installieren
-**Option A – USB-Kabel (empfohlen):**
-1. Am Pixel 8: `Einstellungen → Über das Telefon → Build-Nummer` 7x tippen → Developer Options aktivieren
-2. `Einstellungen → Entwickleroptionen → USB-Debugging` einschalten
-3. Pixel 8 per USB mit PC verbinden
-4. In Android Studio oben das Gerät auswählen → ▶ Run drücken
-
-**Option B – Wireless:**
-1. Pixel 8 und PC im selben WLAN
-2. `Einstellungen → Entwickleroptionen → Wireless Debugging` aktivieren
-3. In Android Studio: `Device Manager → Pair using Wi-Fi`
-
----
-
-## Projektstruktur
+## Project structure
 
 ```
-WattenApp/
-├── app/src/main/
-│   ├── java/com/watten/app/
-│   │   ├── MainActivity.java      ← Hauptspiel-Logik
-│   │   ├── HistoryActivity.java   ← Spielhistorie
-│   │   └── HistoryEntry.java      ← Datenmodell
-│   ├── res/
-│   │   ├── layout/
-│   │   │   ├── activity_main.xml
-│   │   │   ├── activity_history.xml
-│   │   │   └── item_history.xml
-│   │   ├── drawable/
-│   │   │   └── card_background.xml
-│   │   └── values/
-│   │       ├── strings.xml
-│   │       └── themes.xml
-│   └── AndroidManifest.xml
-└── app/build.gradle               ← Dependencies (Gson, RecyclerView)
+app/src/main/
+├── java/com/watten/app/
+│   ├── MainActivity.java      # Scoreboard and game logic
+│   ├── HistoryActivity.java   # Saved games and statistics
+│   ├── GameSession.java       # State of the current game
+│   └── HistoryEntry.java      # Data model for a finished game
+└── res/                       # Layouts, drawables, strings, themes
 ```
 
----
+## Building
 
-## Spielregeln (implementiert)
-| Punkte | Bedeutung |
-|--------|-----------|
-| +2     | Normal gewonnen |
-| +3     | Mit Schnapser |
-| +4     | Höherer Wert |
-| +5     | Maximalpunkte |
-| -2     | Verloren / Abzug |
-| ≥ 13   | ⚠️ Gespannt! |
-| ≥ 15   | 🏆 Spiel beendet |
+1. Clone the repository and open it in [Android Studio](https://developer.android.com/studio).
+2. Let the Gradle sync finish.
+3. Select an emulator or a connected device and click **Run**.
 
----
+Debug builds work out of the box. Release signing reads a local `keystore.properties` that is not part of this repository.
 
-## Tipps zur Erweiterung
-- Weitere Punkte-Optionen → Buttons in `activity_main.xml` + `MainActivity.java`
-- Anderes Farbschema → `themes.xml` und Button `backgroundTint` anpassen
-- Mehr als 2 Teams → `HistoryEntry` + UI erweitern
+## About this project
+
+I built WattScore with AI assistance (Claude). I chose plain Java on purpose, so I can follow every line of the code and use the project to practise Java.
