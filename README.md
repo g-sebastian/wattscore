@@ -3,17 +3,20 @@
 An Android score-keeping app for **Watten**, the traditional Bavarian/Austrian card game.
 
 <p float="left">
-  <img src="docs/screenshot-main.png" alt="Scoreboard" width="260" />
-  <img src="docs/screenshot-history.png" alt="Game history" width="260" />
+  <img src="docs/screenshot-main.webp" alt="Scoreboard" width="250" />
+  <img src="docs/screenshot-history.webp" alt="Game history by matchup" width="250" />
+  <img src="docs/screenshot-matchup.webp" alt="Games of a single matchup" width="250" />
 </p>
 
 ## Features
 
-- Award points per team with one tap: **+2, +3, +4, +5** or **−2**
+- Award points per team with one tap: **+2, +3, +4, +5** or **−2**, with undo
 - **"Gespannt"** indicator once a team reaches 13 points
 - Win detection at **15 points**, with the option to save the game
-- **Game history**, stored locally on the device
-- **Win statistics** across all saved games
+- **Several matchups in tabs**, so different groups can keep separate scores
+- **Game history** grouped by matchup, stored locally on the device
+- **Statistics** per matchup: wins, total points and win rate
+- **Export and import** of the full history
 - **Rename teams** with a long press on the team name
 - Dark mode design
 
