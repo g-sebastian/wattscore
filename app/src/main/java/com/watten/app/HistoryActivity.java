@@ -42,6 +42,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,8 @@ public class HistoryActivity extends AppCompatActivity {
     private int visibleEntries = PAGE_SIZE;
     private int overviewScrollY = 0;
 
+    /** Offener Dialog; verhindert, dass ein Doppeltipp zwei Dialoge oeffnet. */
+    private AlertDialog openDialog;
     private OnBackPressedCallback backToOverview;
     private ActivityResultLauncher<String[]> importLauncher;
     private ActivityResultLauncher<String> saveLauncher;
@@ -120,6 +123,9 @@ public class HistoryActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (openDialog != null) {
+            openDialog.dismiss();
+        }
         background.shutdown();
         super.onDestroy();
     }
@@ -130,7 +136,7 @@ public class HistoryActivity extends AppCompatActivity {
             Insets bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return WindowInsetsCompat.CONSUMED;
+            return windowInsets; // auch die Rueckgaengig-Leiste braucht den Abstand
         });
     }
 
@@ -186,6 +192,7 @@ public class HistoryActivity extends AppCompatActivity {
 
     private void renderOverviewButtons() {
         LinearLayout buttons = row(Gravity.END);
+        buttons.setBaselineAligned(false);
         buttons.setPadding(0, 0, 0, dp(6));
         addButton(buttons, "Import", false, v -> importLauncher.launch(new String[]{"*/*"}));
         if (!history.isEmpty()) {
@@ -268,6 +275,7 @@ public class HistoryActivity extends AppCompatActivity {
         contentArea.addView(title);
 
         LinearLayout buttons = row(Gravity.END);
+        buttons.setBaselineAligned(false);
         buttons.setPadding(0, 0, 0, dp(6));
         addButton(buttons, "Ergebnis teilen", false, v ->
             shareText(ShareText.forPairing(entries, nameA, nameB, GameDay.today())));
@@ -277,6 +285,10 @@ public class HistoryActivity extends AppCompatActivity {
 
         renderSummary(entries, nameA, nameB);
 
+        Map<LocalDate, List<HistoryEntry>> days = new HashMap<>();
+        for (HistoryEntry entry : entries) {
+            days.computeIfAbsent(entry.gameDay(), d -> new ArrayList<>()).add(entry);
+        }
         LocalDate today = GameDay.today();
         LocalDate previousDay = null;
         int count = Math.min(entries.size(), visibleEntries);
@@ -284,7 +296,7 @@ public class HistoryActivity extends AppCompatActivity {
             HistoryEntry entry = entries.get(i);
             LocalDate day = entry.gameDay();
             if (i == 0 || !Objects.equals(day, previousDay)) {
-                String wins = MatchStats.of(GameDay.entriesOn(entries, day), nameA, nameB).wins();
+                String wins = MatchStats.of(days.get(day), nameA, nameB).wins();
                 contentArea.addView(dayHeader(GameDay.label(day, today), wins, i == 0));
                 previousDay = day;
             }
@@ -390,9 +402,16 @@ public class HistoryActivity extends AppCompatActivity {
 
         card.setOnLongClickListener(v -> {
             confirm("Eintrag löschen?", scoreLine(entry) + "\n" + entry.date, "Löschen", () -> {
+                // Ueber den Schluessel suchen: nach einem App-Wechsel kann die
+                // Historie neu geladen sein und andere Objekte enthalten.
                 List<HistoryEntry> remaining = new ArrayList<>(history);
-                remaining.remove(entry);
-                changeHistory(remaining, "Spiel gelöscht");
+                for (int i = 0; i < remaining.size(); i++) {
+                    if (remaining.get(i).gameKey().equals(entry.gameKey())) {
+                        remaining.remove(i);
+                        changeHistory(remaining, "Spiel gelöscht");
+                        return;
+                    }
+                }
             });
             return true;
         });
@@ -460,13 +479,18 @@ public class HistoryActivity extends AppCompatActivity {
         renderView();
     }
 
+    private void show(AlertDialog.Builder builder) {
+        if (openDialog == null || !openDialog.isShowing()) {
+            openDialog = builder.show();
+        }
+    }
+
     private void confirm(String title, String message, String action, Runnable onConfirm) {
-        new AlertDialog.Builder(this, R.style.DarkDialog)
+        show(new AlertDialog.Builder(this, R.style.DarkDialog)
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton(action, (dialog, which) -> onConfirm.run())
-            .setNegativeButton("Abbrechen", null)
-            .show();
+            .setNegativeButton("Abbrechen", null));
     }
 
     private void confirmDeleteGroup(String key) {
@@ -495,7 +519,7 @@ public class HistoryActivity extends AppCompatActivity {
     }
 
     private void showExportMenu() {
-        new AlertDialog.Builder(this, R.style.DarkDialog)
+        show(new AlertDialog.Builder(this, R.style.DarkDialog)
             .setTitle("Historie exportieren")
             .setItems(new String[]{"Auf dem Gerät speichern", "Datei teilen"}, (dialog, which) -> {
                 if (which == 0) {
@@ -503,8 +527,7 @@ public class HistoryActivity extends AppCompatActivity {
                 } else {
                     shareExportFile();
                 }
-            })
-            .show();
+            }));
     }
 
     private void writeExport(OutputStream out) throws IOException {
@@ -576,6 +599,8 @@ public class HistoryActivity extends AppCompatActivity {
             String finalError = error;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) {
+                    Toast.makeText(getApplicationContext(),
+                        "Import unterbrochen, bitte noch einmal starten.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 if (finalResult == null) {
@@ -596,10 +621,10 @@ public class HistoryActivity extends AppCompatActivity {
             toast("Zu viele Spiele in der Datei (höchstens " + HistoryImport.MAX_ENTRIES + ").");
             return;
         }
-        List<HistoryEntry> missing = imported.missingIn(history);
-        int known = imported.valid.size() - missing.size();
+        int added = imported.missingIn(history).size();
+        int known = imported.valid.size() - added;
 
-        String message = gamesText(imported.valid.size()) + " in der Datei, davon " + missing.size() + " neu.";
+        String message = gamesText(imported.valid.size()) + " in der Datei, davon " + added + " neu.";
         if (known > 0) {
             message += "\nSchon vorhandene Spiele werden beim Hinzufügen übersprungen.";
         }
@@ -608,18 +633,22 @@ public class HistoryActivity extends AppCompatActivity {
         }
         message += "\n\n\"Ersetzen\" löscht die bisherige Historie.";
 
-        new AlertDialog.Builder(this, R.style.DarkDialog)
+        show(new AlertDialog.Builder(this, R.style.DarkDialog)
             .setTitle("Historie importieren")
             .setMessage(message)
             .setPositiveButton("Hinzufügen", (dialog, which) -> {
+                List<HistoryEntry> missing = imported.missingIn(history);
+                if (missing.isEmpty()) {
+                    toast("Alle Spiele sind schon vorhanden.");
+                    return;
+                }
                 List<HistoryEntry> combined = new ArrayList<>(history);
                 combined.addAll(missing);
                 changeHistory(combined, gamesText(missing.size()) + " hinzugefügt");
             })
             .setNeutralButton("Ersetzen", (dialog, which) ->
                 changeHistory(new ArrayList<>(imported.valid), "Historie ersetzt"))
-            .setNegativeButton("Abbrechen", null)
-            .show();
+            .setNegativeButton("Abbrechen", null));
     }
 
     private Map<String, List<HistoryEntry>> buildGroups() {
@@ -684,10 +713,11 @@ public class HistoryActivity extends AppCompatActivity {
         button.setTextColor(Color.parseColor("#DDDDDD"));
         button.setBackgroundTintList(ColorStateList.valueOf(
             Color.parseColor("#1C1C1C")));
+        button.setMinHeight(dp(48)); // waechst bei grosser Schrift mit
         int hp = dp(12);
         button.setPadding(hp, 0, hp, 0);
         button.setLayoutParams(new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return button;
     }
 

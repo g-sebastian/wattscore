@@ -171,4 +171,19 @@ public class GameSessionTest {
         }
         assertEquals(GameSession.UNDO_LIMIT, s.undoSteps.size());
     }
+
+    /** Ziel 11 gewonnen, danach auf 15 erhoeht: der neue Sieg muss gemeldet werden. */
+    @Test
+    public void winIsAnnouncedAgainAfterTargetWasRaised() {
+        GameSession s = session();
+        s.addPoints(1, 5, 11);
+        s.addPoints(1, 5, 11);
+        s.addPoints(1, 2, 11);
+        s.winAnnounced = true;
+        s.addPoints(1, -2, 11);
+        s.undo();
+        s.addPoints(1, 4, MAX);
+        assertEquals(16, s.score1);
+        assertFalse(s.winAnnounced);
+    }
 }

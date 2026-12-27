@@ -6,14 +6,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public class HistoryEntry {
     public static final String DRAW = "Unentschieden";
     private static final String DATE_PATTERN = "dd.MM.yy  HH:mm";
+    private static final SimpleDateFormat PARSER = new SimpleDateFormat(DATE_PATTERN, Locale.GERMAN);
 
     public String date;
     public String team1Name;
@@ -24,6 +23,12 @@ public class HistoryEntry {
     public String sessionLabel; // which session this came from
     /** Spielziel zum Zeitpunkt des Spiels; 0 bei Spielen aus aelteren Versionen. */
     public int target;
+
+    // Zwischenspeicher: das Lesen des Datums ist teuer und wird beim Sortieren
+    // und Gruppieren oft gebraucht. transient = wird nicht mitgespeichert.
+    private transient boolean dateParsed;
+    private transient Date parsedDate;
+    private transient LocalDate parsedDay;
 
     public HistoryEntry(String date, String team1Name, String team2Name,
                         int score1, int score2, String winner, String sessionLabel) {
@@ -98,19 +103,32 @@ public class HistoryEntry {
 
     /** @return der Spieltag oder null, wenn das Datum nicht lesbar ist */
     public LocalDate gameDay() {
-        Date parsed = parseDate(new SimpleDateFormat(DATE_PATTERN, Locale.GERMAN));
-        return parsed == null ? null
-            : GameDay.of(LocalDateTime.ofInstant(parsed.toInstant(), ZoneId.systemDefault()));
+        parseDateOnce();
+        return parsedDay;
     }
 
-    private Date parseDate(SimpleDateFormat format) {
+    private long time() {
+        parseDateOnce();
+        return parsedDate == null ? Long.MIN_VALUE : parsedDate.getTime();
+    }
+
+    private void parseDateOnce() {
+        if (dateParsed) {
+            return;
+        }
+        dateParsed = true;
         if (date == null) {
-            return null;
+            return;
         }
         try {
-            return format.parse(date);
-        } catch (ParseException e) {
-            return null;
+            // SimpleDateFormat vertraegt keine gleichzeitigen Zugriffe, der
+            // Import laeuft aber in einem eigenen Thread.
+            synchronized (PARSER) {
+                parsedDate = PARSER.parse(date);
+            }
+            parsedDay = GameDay.of(LocalDateTime.ofInstant(parsedDate.toInstant(), ZoneId.systemDefault()));
+        } catch (ParseException ignored) {
+            // bleibt ohne Datum
         }
     }
 
@@ -122,13 +140,7 @@ public class HistoryEntry {
      * lesbares Datum landen am Ende.
      */
     public static void sortNewestFirst(List<HistoryEntry> entries) {
-        SimpleDateFormat format = new SimpleDateFormat(DATE_PATTERN, Locale.GERMAN);
-        Map<HistoryEntry, Long> times = new HashMap<>();
-        for (HistoryEntry entry : entries) {
-            Date parsed = entry.parseDate(format);
-            times.put(entry, parsed == null ? Long.MIN_VALUE : parsed.getTime());
-        }
-        entries.sort((a, b) -> Long.compare(times.get(b), times.get(a)));
+        entries.sort((a, b) -> Long.compare(b.time(), a.time()));
     }
 
     /**

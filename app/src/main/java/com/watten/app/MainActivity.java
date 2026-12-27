@@ -107,19 +107,19 @@ public class MainActivity extends AppCompatActivity {
         SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, dark, dark);
         super.onCreate(savedInstanceState);
+        // Aus dem Play Store heraus gestartet, legt Android beim naechsten Tipp
+        // auf das App-Symbol eine zweite Instanz ueber die erste. Dann einfach
+        // zur vorhandenen zurueckkehren.
+        if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_main);
         applyWindowInsets();
 
         storage = new Storage(this);
-        sessions = storage.loadSessions();
-        if (sessions.isEmpty()) {
-            sessions.add(newSession());
-        }
-        currentIdx = storage.loadSessionIndex();
-        if (currentIdx < 0 || currentIdx >= sessions.size()) {
-            currentIdx = 0;
-        }
-        target = storage.loadTarget();
+        loadGames();
         initViews();
         rebuildTabs();
     }
@@ -136,15 +136,31 @@ public class MainActivity extends AppCompatActivity {
             Insets bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return WindowInsetsCompat.CONSUMED;
+            return windowInsets; // auch die Rueckgaengig-Leiste braucht den Abstand
         });
+    }
+
+    private void loadGames() {
+        sessions = storage.loadSessions();
+        if (sessions.isEmpty()) {
+            sessions.add(newSession());
+        }
+        currentIdx = storage.loadSessionIndex();
+        if (currentIdx < 0 || currentIdx >= sessions.size()) {
+            currentIdx = 0;
+        }
+        target = storage.loadTarget();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // Die Spielstaende aendert nur dieser Bildschirm, sie muessen nicht neu
-        // geladen werden. Die Historie kann sich dagegen geaendert haben.
+        // Bei offenem Dialog nicht neu laden: er arbeitet noch mit den
+        // bisherigen Objekten, seine Eingabe ginge sonst verloren.
+        if (!dialogOpen()) {
+            loadGames();
+            rebuildTabs();
+        }
         history = storage.loadHistory();
         updateUI();
         keepAwake();
@@ -158,7 +174,7 @@ public class MainActivity extends AppCompatActivity {
         // Hintergrund weiter und kostet unnoetig Akku.
         stopPulse(1);
         stopPulse(2);
-        handler.removeCallbacks(allowSleep);
+        handler.removeCallbacksAndMessages(null);
         dismissUndoBar();
         saveSessions();
     }
@@ -200,6 +216,10 @@ public class MainActivity extends AppCompatActivity {
     private void showUndoBar(String text, Runnable undo) {
         undoBar = Snackbar.make(findViewById(R.id.rootLayout), text, UNDO_BAR_MS)
             .setAction("Rückgängig", v -> {
+                if (undoBar == null) {
+                    return; // zweiter Tipp, waehrend die Leiste ausblendet
+                }
+                undoBar = null;
                 undo.run();
                 saveSessions();
                 rebuildTabs();
@@ -364,7 +384,8 @@ public class MainActivity extends AppCompatActivity {
         saveSessions();
         rebuildTabs();
         updateUI();
-        checkWin();
+        // Verzoegert, weil ein Dialog, der hierher fuehrt, noch als offen gilt.
+        handler.post(this::checkWin);
     }
 
     private void scrollToActiveTab() {
@@ -532,17 +553,21 @@ public class MainActivity extends AppCompatActivity {
     /** Zeigt den Gewinner-Dialog, einmal pro erreichtem Sieg. */
     private void checkWin() {
         GameSession session = cur();
-        if (!session.isOver(target) || session.winAnnounced || dialogOpen()) {
+        if (isFinishing() || !session.isOver(target) || session.winAnnounced || dialogOpen()) {
             return;
         }
         vibrate(90);
-        show(new AlertDialog.Builder(this, R.style.DarkDialog)
-            .setTitle(session.leader() + " gewinnt!")
+        boolean draw = HistoryEntry.DRAW.equals(session.leader());
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.DarkDialog)
+            .setTitle(draw ? HistoryEntry.DRAW : session.leader() + " gewinnt!")
             .setMessage(scoreLine(session) + "\n\nSpiel speichern und neu beginnen?")
             .setPositiveButton("Speichern & Neu", (dialog, which) -> saveAndReset(session))
-            .setNeutralButton("Rückgängig", (dialog, which) -> performUndo())
             .setNegativeButton("Schließen", (dialog, which) -> markWinAnnounced(session))
-            .setOnCancelListener(dialog -> markWinAnnounced(session)));
+            .setOnCancelListener(dialog -> markWinAnnounced(session));
+        if (session.canUndo()) {
+            builder.setNeutralButton("Rückgängig", (dialog, which) -> performUndo());
+        }
+        show(builder);
         // Ein versehentlicher Tipp daneben soll den Dialog nicht schliessen.
         openDialog.setCanceledOnTouchOutside(false);
     }
@@ -832,7 +857,7 @@ public class MainActivity extends AppCompatActivity {
             tv.setText(move);
             tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             // Neuester Eintrag gross und hell, aeltere treten zurueck.
-            tv.setTextSize(i == 0 ? 24f : 16f);
+            tv.setTextSize(i == 0 ? 22f : 16f);
             tv.setAlpha(i == 0 ? 1f : Math.max(0.4f, 0.75f - i * 0.05f));
             boolean negative = move.startsWith("-");
             tv.setTextColor(negative ? Color.parseColor("#FF6B6B") : Color.WHITE);

@@ -11,13 +11,16 @@ An Android score-keeping app for **Watten**, the traditional Bavarian/Austrian c
 ## Features
 
 - Award points per team with one tap: **+2, +3, +4, +5** or **−2**, with undo that survives switching tabs and restarting the app
-- **"Gespannt"** indicator once a team reaches 13 points
-- Win detection at **15 points**, with the option to save the game
+- Play to **11, 15 or 18 points**; the real final score is kept (13 + 4 = 17)
+- **"Gespannt"** indicator from two points below the target, and win detection
+- **Undo** for saving, resetting and deleting, too
 - **Several matchups in tabs**, so different groups can keep separate scores
-- **Game history** grouped by matchup, stored locally on the device
-- **Statistics** per matchup: wins, total points and win rate
-- **Export and import** of the full history
-- **Rename teams** with a long press on the team name
+- **Game history** grouped by matchup and day, stored locally on the device
+- **Statistics** per matchup: today's score, wins, total points, win rate and *Schneider*
+- **Share** the result of an evening as text
+- **Export and import** of the full history; games that already exist are skipped
+- **Rename teams** by tapping the name, with recent teams to choose from
+- The screen stays on while you play
 - Dark mode design
 
 ## Tech stack
@@ -32,11 +35,17 @@ An Android score-keeping app for **Watten**, the traditional Bavarian/Austrian c
 ```
 app/src/main/
 ├── java/com/watten/app/
-│   ├── MainActivity.java      # Scoreboard and game logic
-│   ├── HistoryActivity.java   # Saved games and statistics
+│   ├── MainActivity.java      # Scoreboard
+│   ├── HistoryActivity.java   # Saved games, statistics, import and export
 │   ├── GameSession.java       # State and scoring logic of a game, incl. undo
 │   ├── UndoStep.java          # A single step that can be undone
-│   └── HistoryEntry.java      # Data model for a finished game
+│   ├── HistoryEntry.java      # Data model for a finished game
+│   ├── MatchStats.java        # Wins, points and Schneider of a matchup
+│   ├── GameDay.java           # Groups games by evening
+│   ├── ShareText.java         # Text for sharing a result
+│   ├── HistoryImport.java     # Reads and checks an exported history
+│   ├── JsonLists.java         # Reads JSON lists, skipping damaged entries
+│   └── Storage.java           # Loads and saves everything
 └── res/                       # Layouts, drawables, strings, themes
 ```
 

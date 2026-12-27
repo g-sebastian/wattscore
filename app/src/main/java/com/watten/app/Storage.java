@@ -25,7 +25,13 @@ public class Storage {
     /** Kopie der Rohdaten, falls beim Laden etwas unlesbar war. */
     private static final String BACKUP_SUFFIX = "_backup";
 
+    private static final int MAX_BACKUPS = 3;
+
     private final SharedPreferences prefs;
+
+    /** Zuletzt gelesene Historie; spart das erneute Einlesen, wenn nichts neu ist. */
+    private String cachedJson;
+    private List<HistoryEntry> cachedHistory;
 
     public Storage(Context context) {
         prefs = context.getSharedPreferences("WattenPrefs", Context.MODE_PRIVATE);
@@ -59,6 +65,9 @@ public class Storage {
     /** Laedt die Historie, neuestes Spiel zuerst. */
     public List<HistoryEntry> loadHistory() {
         String json = prefs.getString(KEY_HISTORY, null);
+        if (json != null && json.equals(cachedJson)) {
+            return new ArrayList<>(cachedHistory);
+        }
         JsonLists.Result<HistoryEntry> result = JsonLists.parse(json, HistoryEntry.class);
         List<HistoryEntry> history = new ArrayList<>();
         int damaged = result.damaged;
@@ -72,6 +81,8 @@ public class Storage {
         }
         backupIfDamaged(KEY_HISTORY, json, damaged);
         HistoryEntry.sortNewestFirst(history);
+        cachedJson = json;
+        cachedHistory = new ArrayList<>(history);
         return history;
     }
 
@@ -107,11 +118,24 @@ public class Storage {
 
     /**
      * Sichert die Rohdaten, bevor die App sie mit den lesbaren Resten
-     * ueberschreibt. So ist auch bei beschaedigten Daten nichts endgueltig weg.
+     * ueberschreibt. Aeltere Sicherungen bleiben erhalten; erst wenn alle
+     * Plaetze belegt sind, wird die juengste ersetzt.
      */
     private void backupIfDamaged(String key, String json, int damaged) {
-        if (damaged > 0 && json != null) {
-            prefs.edit().putString(key + BACKUP_SUFFIX, json).apply();
+        if (damaged == 0 || json == null) {
+            return;
         }
+        String slot = null;
+        for (int i = 1; i <= MAX_BACKUPS; i++) {
+            slot = key + BACKUP_SUFFIX + (i == 1 ? "" : "_" + i);
+            String existing = prefs.getString(slot, null);
+            if (json.equals(existing)) {
+                return;
+            }
+            if (existing == null) {
+                break;
+            }
+        }
+        prefs.edit().putString(slot, json).apply();
     }
 }

@@ -68,6 +68,11 @@ public class GameSession {
             return 0;
         }
 
+        // Vor dem Schritt noch nicht entschieden? Dann ist auch kein Sieg gemeldet.
+        // Wichtig, wenn zwischendurch das Spielziel geaendert wurde.
+        if (!isOver(target)) {
+            winAnnounced = false;
+        }
         undoSteps.add(new UndoStep(team, delta, winAnnounced));
         while (undoSteps.size() > UNDO_LIMIT) {
             undoSteps.remove(0);
@@ -170,10 +175,12 @@ public class GameSession {
         if (label == null || label.trim().isEmpty()) {
             label = "Spiel";
         }
-        if (team1Name == null || team1Name.trim().isEmpty()) {
+        team1Name = HistoryEntry.cleanName(team1Name);
+        team2Name = HistoryEntry.cleanName(team2Name);
+        if (team1Name.isEmpty()) {
             team1Name = "TEAM 1";
         }
-        if (team2Name == null || team2Name.trim().isEmpty()) {
+        if (team2Name.isEmpty()) {
             team2Name = "TEAM 2";
         }
         if (moves1 == null) {
