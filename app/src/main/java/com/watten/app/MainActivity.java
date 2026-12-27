@@ -941,8 +941,8 @@ public class MainActivity extends AppCompatActivity {
         editText.setSelectAllOnFocus(true);
         editText.setSingleLine(true);
         editText.setTextColor(Color.WHITE);
-        int padding = dp(16);
-        editText.setPadding(padding, padding / 2, padding, padding / 2);
+        // Buendig mit Titel und Vorschlaegen des Dialogs
+        editText.setPadding(dp(24), dp(12), dp(24), dp(12));
         return editText;
     }
 
