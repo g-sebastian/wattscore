@@ -4,12 +4,14 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -274,6 +276,11 @@ public class HistoryActivity extends AppCompatActivity {
             percentTv.setLayoutParams(topMarginLp(dp(5)));
             card.addView(percentTv);
 
+            TextView lastTv = label(getString(R.string.history_last_played, entries.get(0).date),
+                13f, 0f, Color.parseColor("#A8A8A8"), 1f);
+            lastTv.setLayoutParams(topMarginLp(dp(5)));
+            card.addView(lastTv);
+
             card.setOnClickListener(v -> {
                 activePairingKey = key;
                 renderView();
@@ -350,15 +357,27 @@ public class HistoryActivity extends AppCompatActivity {
 
         contentArea.addView(statsCard);
 
-        for (HistoryEntry entry : entries) {
+        for (int i = 0; i < entries.size(); i++) {
+            HistoryEntry entry = entries.get(i);
+            boolean newest = i == 0;
+            boolean oldest = i == entries.size() - 1;
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(ContextCompat.getDrawable(this, R.drawable.card_team1));
-            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams cardLp = weightLp(1);
             cardLp.setMargins(0, 0, 0, dp(8));
             card.setLayoutParams(cardLp);
             card.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+            // Bei nur einem Spiel gibt es keine Reihenfolge zu erklaeren.
+            if (entries.size() > 1 && (newest || oldest)) {
+                TextView badge = label(
+                    getString(newest ? R.string.history_newest : R.string.history_oldest),
+                    11f, 0.12f, Color.parseColor(newest ? "#FFD700" : "#8A8A8A"), 1f);
+                badge.setTypeface(null, Typeface.BOLD);
+                badge.setPadding(0, 0, 0, dp(5));
+                card.addView(badge);
+            }
 
             TextView tScore = label(
                 entry.team1Name + "  " + entry.score1 + " : " + entry.score2 + "  " + entry.team2Name,
@@ -401,8 +420,45 @@ public class HistoryActivity extends AppCompatActivity {
                 return true;
             });
 
-            contentArea.addView(card);
+            LinearLayout timelineRow = row(Gravity.TOP);
+            timelineRow.addView(timelineMarker(newest, oldest));
+            timelineRow.addView(card);
+            contentArea.addView(timelineRow);
         }
+    }
+
+    /**
+     * Zeitstrahl links neben den Spielen: goldener Punkt = neuestes Spiel,
+     * von dort laeuft die Linie nach unten zu den aelteren.
+     */
+    private View timelineMarker(boolean newest, boolean oldest) {
+        FrameLayout marker = new FrameLayout(this);
+        marker.setLayoutParams(new LinearLayout.LayoutParams(
+            dp(22), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        int dotSize = dp(newest ? 12 : 8);
+        int dotCenter = dp(22);
+
+        if (!(newest && oldest)) {
+            View line = new View(this);
+            line.setBackgroundColor(Color.parseColor("#444444"));
+            FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(
+                dp(2), oldest ? dotCenter : ViewGroup.LayoutParams.MATCH_PARENT);
+            lineLp.leftMargin = dp(5);
+            lineLp.topMargin = newest ? dotCenter : 0;
+            marker.addView(line, lineLp);
+        }
+
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.parseColor(newest ? "#FFD700" : "#777777"));
+        View dot = new View(this);
+        dot.setBackground(circle);
+        FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dotSize, dotSize);
+        dotLp.leftMargin = dp(6) - dotSize / 2;
+        dotLp.topMargin = dotCenter - dotSize / 2;
+        marker.addView(dot, dotLp);
+        return marker;
     }
 
     private void exportHistory() {
@@ -560,12 +616,14 @@ public class HistoryActivity extends AppCompatActivity {
             .setMessage(message)
             .setPositiveButton("Ersetzen", (dialog, which) -> {
                 history = new ArrayList<>(valid);
+                HistoryEntry.sortNewestFirst(history);
                 activePairingKey = null;
                 saveHistory();
                 renderView();
             })
             .setNeutralButton("Hinzufügen", (dialog, which) -> {
                 history.addAll(valid);
+                HistoryEntry.sortNewestFirst(history);
                 activePairingKey = null;
                 saveHistory();
                 renderView();
@@ -643,6 +701,7 @@ public class HistoryActivity extends AppCompatActivity {
                 history.add(entry);
             }
         }
+        HistoryEntry.sortNewestFirst(history);
         if (repaired) {
             saveHistory();
         }

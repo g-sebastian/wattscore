@@ -21,6 +21,12 @@
     <string name="history_overview_hint">Tippen = Paarung &#x00F6;ffnen   |   Export/Import = gesamte Historie</string>
     <string name="history_detail_hint">Lang dr&#x00FC;cken auf ein Spiel = l&#x00F6;schen</string>
 
+    <!-- Reihenfolge: neueste oben -->
+    <string name="log_latest">ZULETZT</string>
+    <string name="history_newest">NEUESTES SPIEL</string>
+    <string name="history_oldest">&#x00C4;LTESTES SPIEL</string>
+    <string name="history_last_played">Zuletzt gespielt: %1$s</string>
+
     <!-- Oberflaeche -->
     <string name="wattscore">WATTSCORE</string>
     <string name="title_history">SPIELHISTORIE</string>

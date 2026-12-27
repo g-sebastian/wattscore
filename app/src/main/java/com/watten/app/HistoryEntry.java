@@ -1,6 +1,16 @@
 package com.watten.app;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
 public class HistoryEntry {
+    private static final String DATE_PATTERN = "dd.MM.yy  HH:mm";
+
     public String date;
     public String team1Name;
     public String team2Name;
@@ -38,6 +48,35 @@ public class HistoryEntry {
     public boolean isValid() {
         return team1Name != null && !team1Name.trim().isEmpty()
             && team2Name != null && !team2Name.trim().isEmpty();
+    }
+
+    /** Einheitliches Datumsformat fuer alle gespeicherten Spiele. */
+    public static String formatDate(Date date) {
+        return new SimpleDateFormat(DATE_PATTERN, Locale.GERMAN).format(date);
+    }
+
+    /**
+     * Sortiert nach Datum, neuestes Spiel zuerst. Noetig, weil importierte
+     * Spiele hinten angehaengt werden und aelter oder neuer sein koennen.
+     *
+     * Spiele aus derselben Minute behalten ihre Reihenfolge, Eintraege ohne
+     * lesbares Datum landen am Ende.
+     */
+    public static void sortNewestFirst(List<HistoryEntry> entries) {
+        SimpleDateFormat format = new SimpleDateFormat(DATE_PATTERN, Locale.GERMAN);
+        Map<HistoryEntry, Long> times = new HashMap<>();
+        for (HistoryEntry entry : entries) {
+            long time = Long.MIN_VALUE;
+            try {
+                Date parsed = entry.date == null ? null : format.parse(entry.date);
+                if (parsed != null) {
+                    time = parsed.getTime();
+                }
+            } catch (ParseException ignored) {
+            }
+            times.put(entry, time);
+        }
+        entries.sort((a, b) -> Long.compare(times.get(b), times.get(a)));
     }
 
     /** Fuellt optionale Felder auf, damit die Anzeige nie auf null trifft. */

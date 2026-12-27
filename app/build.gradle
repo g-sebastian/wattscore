@@ -36,12 +36,23 @@ android {
         }
     }
 
+    // Ohne keystore.properties entsteht ein unsigniertes Paket, statt dass der
+    // Build abbricht. Zum Hochladen muss es signiert sein.
+    def releaseSigning = keystorePropertiesFile.exists() ? signingConfigs.release : null
+
     buildTypes {
+        // Eigene App-ID: die Testversion laesst sich so neben der App aus dem
+        // Play Store installieren, ohne deren Daten anzufassen.
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-test"
+        }
+
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
+            signingConfig releaseSigning
         }
 
         // ------------------------------------------------------------------
@@ -62,7 +73,7 @@ android {
             initWith release
             minifyEnabled false
             shrinkResources false
-            signingConfig signingConfigs.release
+            signingConfig releaseSigning
             matchingFallbacks = ['release']
         }
     }
@@ -79,4 +90,6 @@ dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'com.google.code.gson:gson:2.11.0'
+
+    testImplementation 'junit:junit:4.13.2'
 }

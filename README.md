@@ -10,7 +10,7 @@ An Android score-keeping app for **Watten**, the traditional Bavarian/Austrian c
 
 ## Features
 
-- Award points per team with one tap: **+2, +3, +4, +5** or **−2**, with undo
+- Award points per team with one tap: **+2, +3, +4, +5** or **−2**, with undo that survives switching tabs and restarting the app
 - **"Gespannt"** indicator once a team reaches 13 points
 - Win detection at **15 points**, with the option to save the game
 - **Several matchups in tabs**, so different groups can keep separate scores
@@ -34,7 +34,8 @@ app/src/main/
 ├── java/com/watten/app/
 │   ├── MainActivity.java      # Scoreboard and game logic
 │   ├── HistoryActivity.java   # Saved games and statistics
-│   ├── GameSession.java       # State of the current game
+│   ├── GameSession.java       # State and scoring logic of a game, incl. undo
+│   ├── UndoStep.java          # A single step that can be undone
 │   └── HistoryEntry.java      # Data model for a finished game
 └── res/                       # Layouts, drawables, strings, themes
 ```

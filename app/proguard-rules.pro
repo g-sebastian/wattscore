@@ -2,8 +2,8 @@
 #  WattScore – ProGuard / R8 Regeln
 # ============================================================
 #
-#  WICHTIG: Gson liest und schreibt die Felder von GameSession
-#  und HistoryEntry per Reflection. Ohne diese Regeln wuerde R8
+#  WICHTIG: Gson liest und schreibt die Felder von GameSession,
+#  UndoStep und HistoryEntry per Reflection. Ohne diese Regeln wuerde R8
 #  die Feldnamen umbenennen (score1 -> a, team1Name -> b ...).
 #
 #  Folge waere: alle bereits gespeicherten Spiele und die
@@ -17,6 +17,7 @@
 # --- Datenmodelle vollstaendig erhalten (Felder + Namen) ---
 -keep class com.watten.app.GameSession { *; }
 -keep class com.watten.app.HistoryEntry { *; }
+-keep class com.watten.app.UndoStep { *; }
 
 # --- Gson: generische Typen und Annotationen erhalten ---
 -keepattributes Signature

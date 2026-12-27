@@ -32,7 +32,6 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -43,13 +42,10 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int MAX_SCORE = 15;
     private static final int MOVES_SHOW = 10;
-    /** Undo-Verlauf begrenzen, damit er bei langen Abenden nicht unbegrenzt waechst. */
-    private static final int UNDO_LIMIT = 50;
 
     private List<GameSession> sessions = new ArrayList<>();
     private int currentIdx = 0;
 
-    private final List<UndoState> undoStack = new ArrayList<>();
     private List<HistoryEntry> history = new ArrayList<>();
 
     private LinearLayout tabStrip;
@@ -122,7 +118,6 @@ public class MainActivity extends AppCompatActivity {
         if (currentIdx >= sessions.size()) {
             currentIdx = 0;
         }
-        clearUndoStack();
         rebuildTabs();
         updateUI();
     }
@@ -209,7 +204,6 @@ public class MainActivity extends AppCompatActivity {
         btnHistory.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         btnMenu.setOnClickListener(v -> showMainMenu());
         btnSaveGame.setOnClickListener(v -> confirmSaveGame());
-        updateUndoButton();
     }
 
     private void rebuildTabs() {
@@ -241,7 +235,6 @@ public class MainActivity extends AppCompatActivity {
             tab.setTextColor(active ? Color.BLACK : Color.parseColor("#666666"));
             tab.setOnClickListener(v -> {
                 currentIdx = idx;
-                clearUndoStack();
                 // FEHLER BEHOBEN: hier fehlte saveAll(). currentIdx wurde nie
                 // gespeichert, onResume() hat den alten Wert aus den Prefs
                 // wiederhergestellt - nach einem Besuch in der Historie war
@@ -272,7 +265,6 @@ public class MainActivity extends AppCompatActivity {
         add.setOnClickListener(v -> {
             sessions.add(newSession());
             currentIdx = sessions.size() - 1;
-            clearUndoStack();
             saveAll();
             rebuildTabs();
             updateUI();
@@ -356,7 +348,6 @@ public class MainActivity extends AppCompatActivity {
                 if (currentIdx >= sessions.size()) {
                     currentIdx = sessions.size() - 1;
                 }
-                clearUndoStack();
                 saveAll();
                 rebuildTabs();
                 updateUI();
@@ -368,48 +359,13 @@ public class MainActivity extends AppCompatActivity {
     private void addPoints(int team, int points) {
         GameSession session = cur();
 
-        int before = (team == 1) ? session.score1 : session.score2;
-        int after = Math.min(MAX_SCORE, Math.max(0, before + points));
-        int delta = after - before;
-
+        int delta = session.addPoints(team, points, MAX_SCORE);
         if (delta == 0) {
-            // Der Punktestand wuerde sich nicht aendern (schon bei 15 bzw. 0).
-            // Frueher wurde trotzdem ein Undo-Schritt angelegt und "+5" ins
-            // Protokoll geschrieben, obwohl gar nichts passiert ist.
+            // Der Punktestand hat sich nicht geaendert (schon bei 15 bzw. 0).
             Toast.makeText(this,
-                after >= MAX_SCORE ? "Bereits bei " + MAX_SCORE + " Punkten." : "Punktestand ist bereits 0.",
+                points > 0 ? "Bereits bei " + MAX_SCORE + " Punkten." : "Punktestand ist bereits 0.",
                 Toast.LENGTH_SHORT).show();
             return;
-        }
-
-        undoStack.add(new UndoState(
-            session.score1,
-            session.score2,
-            new ArrayList<>(session.moves1),
-            new ArrayList<>(session.moves2),
-            session.winAnnounced
-        ));
-        while (undoStack.size() > UNDO_LIMIT) {
-            undoStack.remove(0);
-        }
-        updateUndoButton();
-
-        // FEHLER BEHOBEN: protokolliert wird jetzt die tatsaechlich
-        // gutgeschriebene Differenz, nicht der gedrueckte Knopf. Bei Stand 14
-        // und "+5" stand vorher "+5" im Protokoll, gezaehlt wurde aber nur +1 -
-        // die Summe im Protokoll passte dann nicht zum Punktestand.
-        String entry = (delta > 0 ? "+" : "") + delta;
-        if (team == 1) {
-            session.score1 = after;
-            session.moves1.add(0, entry);
-        } else {
-            session.score2 = after;
-            session.moves2.add(0, entry);
-        }
-
-        // Faellt der Stand wieder unter 15, darf der Gewinner-Dialog erneut kommen.
-        if (session.score1 < MAX_SCORE && session.score2 < MAX_SCORE) {
-            session.winAnnounced = false;
         }
 
         saveAll();
@@ -419,25 +375,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void performUndo() {
-        if (undoStack.isEmpty()) {
+        if (!cur().undo()) {
             return;
         }
-
-        GameSession session = cur();
-        UndoState lastState = undoStack.remove(undoStack.size() - 1);
-        session.score1 = lastState.score1;
-        session.score2 = lastState.score2;
-        session.moves1 = new ArrayList<>(lastState.moves1);
-        session.moves2 = new ArrayList<>(lastState.moves2);
-        session.winAnnounced = lastState.winAnnounced;
-        updateUndoButton();
         saveAll();
         updateUI();
         vibrate(28);
     }
 
     private void updateUndoButton() {
-        boolean canUndo = !undoStack.isEmpty();
+        boolean canUndo = cur().canUndo();
         btnUndo.setAlpha(canUndo ? 1f : 0.18f);
         btnUndo.setEnabled(canUndo);
     }
@@ -527,7 +474,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void saveAndReset(String winner) {
         GameSession session = cur();
-        String date = new SimpleDateFormat("dd.MM.yy  HH:mm", Locale.GERMAN).format(new Date());
+        String date = HistoryEntry.formatDate(new Date());
         history.add(0, new HistoryEntry(
             date,
             session.team1Name,
@@ -538,12 +485,7 @@ public class MainActivity extends AppCompatActivity {
             session.label
         ));
 
-        session.score1 = 0;
-        session.score2 = 0;
-        session.moves1.clear();
-        session.moves2.clear();
-        session.winAnnounced = false;
-        clearUndoStack();
+        session.resetScores();
         saveAll();
         updateUI();
         Toast.makeText(this, "Gespeichert", Toast.LENGTH_SHORT).show();
@@ -582,12 +524,7 @@ public class MainActivity extends AppCompatActivity {
             .setMessage("Aktueller Spielstand wird verworfen.")
             .setPositiveButton("Reset", (dialog, which) -> {
                 GameSession session = cur();
-                session.score1 = 0;
-                session.score2 = 0;
-                session.moves1.clear();
-                session.moves2.clear();
-                session.winAnnounced = false;
-                clearUndoStack();
+                session.resetScores();
                 saveAll();
                 updateUI();
             })
@@ -642,6 +579,7 @@ public class MainActivity extends AppCompatActivity {
         tvTeam2Name.setText(session.team2Name);
         tvScore1.setText(String.valueOf(session.score1));
         tvScore2.setText(String.valueOf(session.score2));
+        updateUndoButton();
         rebuildMoveLog(moveLog1, session.moves1);
         rebuildMoveLog(moveLog2, session.moves2);
         updateCard(1, cardTeam1, tvStatus1, tvScore1, progressBar1, session.score1);
@@ -651,13 +589,25 @@ public class MainActivity extends AppCompatActivity {
     private void rebuildMoveLog(LinearLayout container, List<String> moves) {
         container.removeAllViews();
         int count = Math.min(moves.size(), MOVES_SHOW);
+        if (count > 0) {
+            // Macht sichtbar, dass der neueste Eintrag oben steht.
+            TextView caption = new TextView(this);
+            caption.setText(R.string.log_latest);
+            caption.setTextSize(9f);
+            caption.setLetterSpacing(0.15f);
+            caption.setTypeface(null, Typeface.BOLD);
+            caption.setTextColor(Color.parseColor("#FFD700"));
+            caption.setGravity(Gravity.CENTER);
+            container.addView(caption);
+        }
         for (int i = 0; i < count; i++) {
             String move = moves.get(i);
             TextView tv = new TextView(this);
             tv.setText(move);
             tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            tv.setTextSize(18f);
-            tv.setAlpha(1f);
+            // Neuester Eintrag gross und hell, aeltere treten zurueck.
+            tv.setTextSize(i == 0 ? 24f : 16f);
+            tv.setAlpha(i == 0 ? 1f : Math.max(0.4f, 0.75f - i * 0.05f));
             boolean negative = move.startsWith("-");
             tv.setTextColor(negative ? Color.parseColor("#FF6B6B") : Color.WHITE);
             tv.setGravity(Gravity.CENTER);
@@ -847,26 +797,5 @@ public class MainActivity extends AppCompatActivity {
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density);
-    }
-
-    private void clearUndoStack() {
-        undoStack.clear();
-        updateUndoButton();
-    }
-
-    private static class UndoState {
-        final int score1;
-        final int score2;
-        final List<String> moves1;
-        final List<String> moves2;
-        final boolean winAnnounced;
-
-        UndoState(int score1, int score2, List<String> moves1, List<String> moves2, boolean winAnnounced) {
-            this.score1 = score1;
-            this.score2 = score2;
-            this.moves1 = moves1;
-            this.moves2 = moves2;
-            this.winAnnounced = winAnnounced;
-        }
     }
 }

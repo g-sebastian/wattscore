@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.UUID;
 
 public class GameSession {
+    /** Undo-Verlauf begrenzen, damit er bei langen Abenden nicht unbegrenzt waechst. */
+    static final int UNDO_LIMIT = 50;
+
     public String id;
     public String label;          // "Spiel 1", "Spiel 2" or custom
     public String team1Name;
@@ -22,6 +25,13 @@ public class GameSession {
      */
     public boolean winAnnounced;
 
+    /**
+     * Undo-Verlauf dieses Spiels, neuester Schritt zuletzt. Gehoert zum Spiel
+     * und wird mitgespeichert, damit "Rueckgaengig" auch nach einem Tabwechsel,
+     * einem Besuch in der Historie oder einem Neustart der App funktioniert.
+     */
+    public List<UndoStep> undoSteps;
+
     public GameSession(String id, String label, String t1, String t2) {
         this.id           = id;
         this.label        = label;
@@ -33,6 +43,82 @@ public class GameSession {
         this.moves2       = new ArrayList<>();
         this.active       = true;
         this.winAnnounced = false;
+        this.undoSteps    = new ArrayList<>();
+    }
+
+    /**
+     * Schreibt einem Team Punkte gut (oder zieht sie ab), begrenzt auf
+     * 0 bis maxScore.
+     *
+     * Protokolliert wird die tatsaechlich gutgeschriebene Differenz, nicht
+     * der gedrueckte Knopf: bei Stand 14 und "+5" also "+1". So passt die
+     * Summe im Protokoll immer zum Punktestand.
+     *
+     * @return die Differenz; 0, wenn sich nichts geaendert hat
+     */
+    public int addPoints(int team, int points, int maxScore) {
+        int before = (team == 1) ? score1 : score2;
+        int after = Math.min(maxScore, Math.max(0, before + points));
+        int delta = after - before;
+        if (delta == 0) {
+            return 0;
+        }
+
+        undoSteps.add(new UndoStep(team, delta, winAnnounced));
+        while (undoSteps.size() > UNDO_LIMIT) {
+            undoSteps.remove(0);
+        }
+
+        String entry = (delta > 0 ? "+" : "") + delta;
+        if (team == 1) {
+            score1 = after;
+            moves1.add(0, entry);
+        } else {
+            score2 = after;
+            moves2.add(0, entry);
+        }
+
+        // Faellt der Stand wieder unter das Ziel, darf der Gewinner-Dialog
+        // erneut kommen.
+        if (score1 < maxScore && score2 < maxScore) {
+            winAnnounced = false;
+        }
+        return delta;
+    }
+
+    public boolean canUndo() {
+        return !undoSteps.isEmpty();
+    }
+
+    /** Macht den letzten Schritt rueckgaengig. @return false, wenn es keinen gibt */
+    public boolean undo() {
+        if (!canUndo()) {
+            return false;
+        }
+        UndoStep step = undoSteps.remove(undoSteps.size() - 1);
+        List<String> moves;
+        if (step.team == 1) {
+            score1 -= step.delta;
+            moves = moves1;
+        } else {
+            score2 -= step.delta;
+            moves = moves2;
+        }
+        if (!moves.isEmpty()) {
+            moves.remove(0);
+        }
+        winAnnounced = step.winAnnouncedBefore;
+        return true;
+    }
+
+    /** Setzt Punkte, Protokoll und Undo-Verlauf zurueck. Die Namen bleiben. */
+    public void resetScores() {
+        score1 = 0;
+        score2 = 0;
+        moves1.clear();
+        moves2.clear();
+        winAnnounced = false;
+        undoSteps.clear();
     }
 
     /**
@@ -68,6 +154,10 @@ public class GameSession {
         }
         moves1.removeIf(java.util.Objects::isNull);
         moves2.removeIf(java.util.Objects::isNull);
+        if (undoSteps == null) {
+            undoSteps = new ArrayList<>();
+        }
+        undoSteps.removeIf(step -> step == null || (step.team != 1 && step.team != 2));
 
         // Punktestaende auf den gueltigen Bereich zurechtstutzen, falls
         // manipulierte oder beschaedigte Daten geladen wurden.
