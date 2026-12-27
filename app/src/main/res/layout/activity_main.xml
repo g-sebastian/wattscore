@@ -27,25 +27,31 @@
 
         <TextView
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="32dp"
+            android:gravity="center_vertical"
             android:layout_weight="1"
-            android:alpha="0.5"
-            android:letterSpacing="0.4"
+            android:layout_marginEnd="8dp"
+            android:alpha="0.7"
+            android:letterSpacing="0.3"
+            android:maxLines="1"
             android:text="@string/wattscore"
             android:textColor="#FFFFFF"
+            app:autoSizeTextType="uniform"
+            app:autoSizeMinTextSize="12sp"
+            app:autoSizeMaxTextSize="20sp"
             android:textSize="20sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnUndo"
             style="@style/PointButton"
-            android:layout_width="50dp"
-            android:layout_height="36dp"
+            android:layout_width="56dp"
+            android:layout_height="48dp"
             android:text="@string/icon_undo"
             android:contentDescription="@string/cd_undo"
             android:textSize="17sp"
             android:backgroundTint="#181818"
-            android:textColor="#AAAAAA"
+            android:textColor="#DDDDDD"
             android:layout_marginEnd="6dp"
             android:insetTop="0dp"
             android:insetBottom="0dp" />
@@ -53,13 +59,13 @@
         <Button
             android:id="@+id/btnHistory"
             style="@style/PointButton"
-            android:layout_width="50dp"
-            android:layout_height="36dp"
+            android:layout_width="56dp"
+            android:layout_height="48dp"
             android:text="@string/icon_history"
             android:contentDescription="@string/cd_history"
             android:textSize="17sp"
             android:backgroundTint="#181818"
-            android:textColor="#AAAAAA"
+            android:textColor="#DDDDDD"
             android:insetTop="0dp"
             android:insetBottom="0dp" />
     </LinearLayout>
@@ -80,17 +86,18 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
+    <!-- Tagesstand der Paarung oder Hinweis, siehe updateDayHint() -->
     <TextView
+        android:id="@+id/tvDayHint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:alpha="0.30"
         android:gravity="center_horizontal"
         android:paddingLeft="14dp"
         android:paddingRight="14dp"
         android:paddingBottom="6dp"
         android:text="@string/hint_tabs"
-        android:textColor="#FFFFFF"
-        android:textSize="10sp" />
+        android:textColor="#9A9A9A"
+        android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -115,7 +122,7 @@
                 android:orientation="vertical"
                 android:background="@drawable/card_team1"
                 android:gravity="center_horizontal"
-                android:paddingTop="10dp"
+                android:paddingTop="2dp"
                 android:paddingBottom="8dp"
                 android:paddingLeft="6dp"
                 android:paddingRight="6dp">
@@ -124,6 +131,15 @@
                     android:id="@+id/tvTeam1Name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="@dimen/team_name_height"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    app:drawableEndCompat="@drawable/ic_edit"
+                    android:drawablePadding="6dp"
                     android:text="@string/team1_default"
                     android:textColor="#FFFFFF"
                     android:textSize="15sp"
@@ -137,7 +153,7 @@
                     android:layout_height="wrap_content"
                     android:text="0"
                     android:textColor="#FFFFFF"
-                    android:textSize="96sp"
+                    android:textSize="@dimen/score_text"
                     android:textStyle="bold"
                     android:maxLines="1"
                     android:includeFontPadding="false" />
@@ -162,7 +178,7 @@
                     android:layout_height="wrap_content"
                     android:minHeight="18dp"
                     android:text=""
-                    android:textSize="10sp"
+                    android:textSize="12sp"
                     android:letterSpacing="0.2"
                     android:textStyle="bold" />
 
@@ -174,14 +190,6 @@
                     android:orientation="vertical"
                     android:gravity="top|center_horizontal"
                     android:paddingTop="4dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/hint_rename"
-                    android:textColor="#FFFFFF"
-                    android:textSize="8sp"
-                    android:alpha="0.24" />
             </LinearLayout>
 
             <LinearLayout
@@ -192,7 +200,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="60dp"
+                    android:layout_height="@dimen/point_button"
                     android:orientation="horizontal"
                     android:layout_marginBottom="4dp">
 
@@ -228,7 +236,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="60dp"
+                    android:layout_height="@dimen/point_button"
                     android:orientation="horizontal"
                     android:layout_marginBottom="4dp">
 
@@ -266,7 +274,7 @@
                     android:id="@+id/btnMinus2Team1"
                     style="@style/PointButton"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="@dimen/penalty_button"
                     android:text="-2"
                     android:textSize="21sp"
                     android:textStyle="bold"
@@ -297,7 +305,7 @@
                 android:orientation="vertical"
                 android:background="@drawable/card_team2"
                 android:gravity="center_horizontal"
-                android:paddingTop="10dp"
+                android:paddingTop="2dp"
                 android:paddingBottom="8dp"
                 android:paddingLeft="6dp"
                 android:paddingRight="6dp">
@@ -306,6 +314,15 @@
                     android:id="@+id/tvTeam2Name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="@dimen/team_name_height"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    app:drawableEndCompat="@drawable/ic_edit"
+                    android:drawablePadding="6dp"
                     android:text="@string/team2_default"
                     android:textColor="#FFFFFF"
                     android:textSize="15sp"
@@ -319,7 +336,7 @@
                     android:layout_height="wrap_content"
                     android:text="0"
                     android:textColor="#FFFFFF"
-                    android:textSize="96sp"
+                    android:textSize="@dimen/score_text"
                     android:textStyle="bold"
                     android:maxLines="1"
                     android:includeFontPadding="false" />
@@ -344,7 +361,7 @@
                     android:layout_height="wrap_content"
                     android:minHeight="18dp"
                     android:text=""
-                    android:textSize="10sp"
+                    android:textSize="12sp"
                     android:letterSpacing="0.2"
                     android:textStyle="bold" />
 
@@ -356,14 +373,6 @@
                     android:orientation="vertical"
                     android:gravity="top|center_horizontal"
                     android:paddingTop="4dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/hint_rename"
-                    android:textColor="#FFFFFF"
-                    android:textSize="8sp"
-                    android:alpha="0.24" />
             </LinearLayout>
 
             <LinearLayout
@@ -374,7 +383,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="60dp"
+                    android:layout_height="@dimen/point_button"
                     android:orientation="horizontal"
                     android:layout_marginBottom="4dp">
 
@@ -410,7 +419,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="60dp"
+                    android:layout_height="@dimen/point_button"
                     android:orientation="horizontal"
                     android:layout_marginBottom="4dp">
 
@@ -448,7 +457,7 @@
                     android:id="@+id/btnMinus2Team2"
                     style="@style/PointButton"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="@dimen/penalty_button"
                     android:text="-2"
                     android:textSize="21sp"
                     android:textStyle="bold"
@@ -481,7 +490,7 @@
             android:insetBottom="0dp"
             android:text="@string/icon_more"
             android:contentDescription="@string/cd_more"
-            android:textColor="#555555"
+            android:textColor="#CCCCCC"
             android:textSize="22sp"
             app:cornerRadius="12dp" />
 

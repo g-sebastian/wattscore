@@ -17,7 +17,6 @@
 
     <!-- Hinweise -->
     <string name="hint_tabs">Tab lange dr&#x00FC;cken = umbenennen oder l&#x00F6;schen</string>
-    <string name="hint_rename">lang dr&#x00FC;cken = umbenennen</string>
     <string name="history_overview_hint">Tippen = Paarung &#x00F6;ffnen   |   Export/Import = gesamte Historie</string>
     <string name="history_detail_hint">Lang dr&#x00FC;cken auf ein Spiel = l&#x00F6;schen</string>
 
@@ -26,6 +25,13 @@
     <string name="history_newest">NEUESTES SPIEL</string>
     <string name="history_oldest">&#x00C4;LTESTES SPIEL</string>
     <string name="history_last_played">Zuletzt gespielt: %1$s</string>
+
+    <string name="history_show_older">&#x00C4;ltere Spiele anzeigen (%1$d)</string>
+
+    <!-- Tagesstand und Teamauswahl -->
+    <string name="today_score">Heute  %1$s</string>
+    <string name="recent_teams">Zuletzt gespielt</string>
+    <string name="cd_rename">%1$s, Team umbenennen</string>
 
     <!-- Oberflaeche -->
     <string name="wattscore">WATTSCORE</string>

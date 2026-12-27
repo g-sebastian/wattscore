@@ -1,7 +1,7 @@
 package com.watten.app;
 
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -13,76 +13,115 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.snackbar.Snackbar;
 import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 
-import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class HistoryActivity extends AppCompatActivity {
 
-    /** Obergrenze fuer einen Import - schuetzt vor riesigen oder fremden Dateien. */
-    private static final int MAX_IMPORT_ENTRIES = 5000;
-    private static final long MAX_IMPORT_BYTES = 5L * 1024 * 1024;
+    private static final String STATE_PAIRING = "pairing";
+    private static final String EXPORT_FILE = "watten_history_export.json";
+    private static final int UNDO_BAR_MS = 8000;
+    /** Lange Historien werden stueckweise aufgebaut, das haelt die App schnell. */
+    private static final int PAGE_SIZE = 60;
 
     private List<HistoryEntry> history = new ArrayList<>();
-    private SharedPreferences prefs;
+    private Storage storage;
+    private ScrollView scrollView;
     private LinearLayout contentArea;
-    private String activePairingKey = null;
 
-    private ActivityResultLauncher<Intent> importLauncher;
+    /** Geoeffnete Paarung oder null in der Uebersicht. */
+    private String activePairingKey = null;
+    private int visibleEntries = PAGE_SIZE;
+    private int overviewScrollY = 0;
+
+    private OnBackPressedCallback backToOverview;
+    private ActivityResultLauncher<String[]> importLauncher;
+    private ActivityResultLauncher<String> saveLauncher;
+    private final ExecutorService background = Executors.newSingleThreadExecutor();
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) { // passiert beim oeffnen der Seite
-        EdgeToEdge.enable(this);
+    protected void onCreate(Bundle savedInstanceState) {
+        SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
+        EdgeToEdge.enable(this, dark, dark);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_history);
         applyWindowInsets();
 
-        prefs = getSharedPreferences("WattenPrefs", MODE_PRIVATE);
-        registerImportLauncher();
-        loadHistory();
+        storage = new Storage(this);
+        scrollView = findViewById(R.id.scrollView);
         contentArea = findViewById(R.id.contentArea);
-        findViewById(R.id.btnBack).setOnClickListener(v -> goBack());
+        findViewById(R.id.btnBack).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
-        // Die Systemgeste / der Zurueck-Knopf hat bisher immer die ganze
-        // Historie geschlossen, waehrend der Pfeil links oben aus der
-        // Detailansicht nur eine Ebene zurueck ging. Jetzt verhalten sich
-        // beide gleich.
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+        // Nur in der Detailansicht aktiv. In der Uebersicht uebernimmt das
+        // System die Zurueck-Geste und schliesst die Historie.
+        backToOverview = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                if (activePairingKey != null) {
-                    activePairingKey = null;
-                    renderView();
-                } else {
-                    finish();
-                }
+                closePairing();
             }
-        });
+        };
+        getOnBackPressedDispatcher().addCallback(this, backToOverview);
 
+        importLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), this::readImportFile);
+        saveLauncher = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/json"), this::saveExportTo);
+
+        if (savedInstanceState != null) {
+            activePairingKey = savedInstanceState.getString(STATE_PAIRING);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        history = storage.loadHistory();
         renderView();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_PAIRING, activePairingKey);
+    }
+
+    @Override
+    protected void onDestroy() {
+        background.shutdown();
+        super.onDestroy();
     }
 
     private void applyWindowInsets() {
@@ -95,336 +134,277 @@ public class HistoryActivity extends AppCompatActivity {
         });
     }
 
-    private void goBack() {
-        if (activePairingKey != null) {
-            activePairingKey = null;
-            renderView();
-        } else {
-            finish();
-        }
+    // ---------------------------------------------------------------- Navigation
+
+    private void openPairing(String key) {
+        overviewScrollY = scrollView.getScrollY();
+        activePairingKey = key;
+        visibleEntries = PAGE_SIZE;
+        renderView();
+        // Immer beim neuesten Spiel beginnen, egal wie weit die Uebersicht
+        // gescrollt war.
+        scrollView.post(() -> scrollView.scrollTo(0, 0));
     }
 
-    private String pairingKey(String team1, String team2) {
-        return team1.compareTo(team2) <= 0 ? team1 + "|" + team2 : team2 + "|" + team1;
+    private void closePairing() {
+        activePairingKey = null;
+        renderView();
+        scrollView.post(() -> scrollView.scrollTo(0, overviewScrollY));
     }
 
-    private String[] pairingNames(String key) {
-        String[] parts = key.split("\\|", 2);
-        if (parts.length < 2) {
-            return new String[]{parts.length > 0 ? parts[0] : "", ""};
-        }
-        return parts;
-    }
+    // ---------------------------------------------------------------- Anzeige
 
     private void renderView() {
+        List<HistoryEntry> entries = pairingEntries(activePairingKey);
+        if (entries.isEmpty()) {
+            activePairingKey = null;
+        }
+        backToOverview.setEnabled(activePairingKey != null);
         contentArea.removeAllViews();
+        if (activePairingKey != null) {
+            renderPairingDetail(entries);
+            return;
+        }
+        renderOverviewButtons();
         if (history.isEmpty()) {
-            renderHeader(getString(R.string.title_history), false);
             renderEmpty();
-        } else if (activePairingKey == null) {
-            renderHeader(getString(R.string.title_history), false);
+        } else {
             renderHint(getString(R.string.history_overview_hint));
             renderPairingList();
-        } else {
-            String[] names = pairingNames(activePairingKey);
-            renderHeader(names[0] + " vs " + names[1], true);
-            renderHint(getString(R.string.history_detail_hint));
-            renderPairingDetail(activePairingKey);
         }
     }
 
-    private void renderHeader(String titleText, boolean detailMode) {
-        LinearLayout header = row(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, 0, 0, dp(14));
-
-        if (detailMode) {
-            TextView title = label(titleText, 16f, 0.14f, Color.WHITE, 0.92f);
-            title.setTypeface(null, Typeface.BOLD);
-            title.setLayoutParams(weightLp(1));
-            header.addView(title);
-        } else {
-            TextView spacer = new TextView(this);
-            spacer.setLayoutParams(weightLp(1));
-            header.addView(spacer);
+    private List<HistoryEntry> pairingEntries(String key) {
+        List<HistoryEntry> entries = new ArrayList<>();
+        for (HistoryEntry entry : history) {
+            if (entry.pairingKey().equals(key)) {
+                entries.add(entry);
+            }
         }
+        return entries;
+    }
 
-        if (!detailMode) {
-            Button importBtn = smallBtn("IMPORT");
-            importBtn.setOnClickListener(v -> openImportPicker());
-            header.addView(importBtn);
-
-            Button exportBtn = smallBtn("EXPORT");
-            LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-            exportLp.setMargins(dp(6), 0, 0, 0);
-            exportBtn.setLayoutParams(exportLp);
-            exportBtn.setOnClickListener(v -> exportHistory());
-            header.addView(exportBtn);
-
-            Button clearBtn = smallBtn("ALLES LÖSCHEN");
-            clearBtn.setTextColor(Color.parseColor("#FF6161"));
-            LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-            clearLp.setMargins(dp(6), 0, 0, 0);
-            clearBtn.setLayoutParams(clearLp);
-            clearBtn.setOnClickListener(v -> confirmClearAll());
-            header.addView(clearBtn);
-        } else {
-            Button deleteGroupBtn = smallBtn("GRUPPE LÖSCHEN");
-            deleteGroupBtn.setTextColor(Color.parseColor("#FF6161"));
-            deleteGroupBtn.setOnClickListener(v -> confirmDeleteGroup(activePairingKey));
-            header.addView(deleteGroupBtn);
+    private void renderOverviewButtons() {
+        LinearLayout buttons = row(Gravity.END);
+        buttons.setPadding(0, 0, 0, dp(6));
+        addButton(buttons, "Import", false, v -> importLauncher.launch(new String[]{"*/*"}));
+        if (!history.isEmpty()) {
+            addButton(buttons, "Export", false, v -> showExportMenu());
+            addButton(buttons, "Alles löschen", true, v -> confirmClearAll());
         }
+        contentArea.addView(buttons);
+    }
 
-        contentArea.addView(header);
+    private void addButton(LinearLayout parent, String text, boolean destructive, View.OnClickListener action) {
+        Button button = smallBtn(text);
+        if (destructive) {
+            button.setTextColor(Color.parseColor("#FF6161"));
+        }
+        ((LinearLayout.LayoutParams) button.getLayoutParams()).setMargins(dp(6), 0, 0, 0);
+        button.setOnClickListener(action);
+        parent.addView(button);
     }
 
     private void renderHint(String text) {
-        TextView hint = label(text, 12f, 0f, Color.parseColor("#BEBEBE"), 0.72f);
+        TextView hint = label(text, 13f, 0f, Color.parseColor("#9A9A9A"), 1f);
         hint.setGravity(Gravity.CENTER_HORIZONTAL);
-        hint.setLayoutParams(topMarginLp(0));
+        hint.setPadding(0, 0, 0, dp(8));
         contentArea.addView(hint);
     }
 
     private void renderEmpty() {
-        TextView tv = new TextView(this);
-        tv.setText("Noch keine Spiele gespeichert.");
-        tv.setTextColor(Color.parseColor("#666666"));
-        tv.setTextSize(16f);
+        TextView tv = label("Noch keine Spiele gespeichert.", 16f, 0f, Color.parseColor("#AAAAAA"), 1f);
         tv.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, dp(80), 0, 0);
-        tv.setLayoutParams(lp);
+        tv.setLayoutParams(topMarginLp(dp(80)));
         contentArea.addView(tv);
     }
 
     private void renderPairingList() {
         Map<String, List<HistoryEntry>> groups = buildGroups();
-
         for (Map.Entry<String, List<HistoryEntry>> group : groups.entrySet()) {
-            final String key = group.getKey();
             List<HistoryEntry> entries = group.getValue();
-            String[] names = pairingNames(key);
-            String nameA = names[0];
-            String nameB = names[1];
+            String[] names = group.getKey().split("\\|", 2);
+            MatchStats stats = MatchStats.of(entries, names[0], names[1]);
 
-            int games = entries.size();
-            int winsA = 0;
-            int winsB = 0;
-            int draws = 0;
-            int pointsA = 0;
-            int pointsB = 0;
+            LinearLayout card = card(R.drawable.card_team1, dp(12));
 
-            for (HistoryEntry entry : entries) {
-                boolean aIsTeam1 = entry.team1Name.equals(nameA);
-                int scoreA = aIsTeam1 ? entry.score1 : entry.score2;
-                int scoreB = aIsTeam1 ? entry.score2 : entry.score1;
-                pointsA += scoreA;
-                pointsB += scoreB;
-
-                if (nameA.equals(entry.winner)) {
-                    winsA++;
-                } else if (nameB.equals(entry.winner)) {
-                    winsB++;
-                } else {
-                    draws++;
-                }
-            }
-
-            int decisiveGames = winsA + winsB;
-            int pctA = decisiveGames > 0 ? Math.round((winsA * 100f) / decisiveGames) : 0;
-            int pctB = decisiveGames > 0 ? 100 - pctA : 0;
-
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(ContextCompat.getDrawable(this, R.drawable.card_team1));
-            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cardLp.setMargins(0, 0, 0, dp(12));
-            card.setLayoutParams(cardLp);
-            card.setPadding(dp(16), dp(14), dp(16), dp(14));
-
-            TextView title = label(nameA + " vs " + nameB, 18f, 0f, Color.WHITE, 1f);
+            TextView title = label(names[0] + " vs " + names[1], 18f, 0f, Color.WHITE, 1f);
             title.setTypeface(null, Typeface.BOLD);
             card.addView(title);
 
             LinearLayout statsLine = row(Gravity.CENTER_VERTICAL);
             statsLine.setLayoutParams(topMarginLp(dp(8)));
-
-            TextView record = label(winsA + " : " + winsB, 28f, 0f, Color.WHITE, 1f);
+            TextView record = label(stats.wins(), 28f, 0f, Color.WHITE, 1f);
             record.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             record.setLayoutParams(weightLp(1));
             statsLine.addView(record);
-
-            TextView gamesTv = label(games + (games == 1 ? " Spiel" : " Spiele"),
-                15f, 0f, Color.parseColor("#DDDDDD"), 1f);
+            TextView gamesTv = label(gamesText(stats.games), 15f, 0f, Color.parseColor("#DDDDDD"), 1f);
             gamesTv.setTypeface(null, Typeface.BOLD);
             statsLine.addView(gamesTv);
             card.addView(statsLine);
 
-            TextView pointsTv = label("Punkte gesamt  " + pointsA + " : " + pointsB,
-                15f, 0.01f, Color.parseColor("#E0E0E0"), 1f);
-            pointsTv.setLayoutParams(topMarginLp(dp(6)));
-            card.addView(pointsTv);
-
-            String percentText = "Siegquote  " + pctA + "% : " + pctB + "%";
-            if (draws > 0) {
-                percentText += "   |   X " + draws;
+            addLine(card, "Punkte gesamt  " + stats.pointsA + " : " + stats.pointsB, 15f, "#E0E0E0");
+            String percent = "Siegquote  " + stats.percentA() + "% : " + stats.percentB() + "%";
+            if (stats.draws > 0) {
+                percent += "   |   X " + stats.draws;
             }
-            TextView percentTv = label(percentText, 14f, 0f, Color.parseColor("#BBBBBB"), 1f);
-            percentTv.setLayoutParams(topMarginLp(dp(5)));
-            card.addView(percentTv);
+            addLine(card, percent, 14f, "#BBBBBB");
+            if (!entries.get(0).date.isEmpty()) {
+                addLine(card, getString(R.string.history_last_played, entries.get(0).date), 13f, "#A8A8A8");
+            }
 
-            TextView lastTv = label(getString(R.string.history_last_played, entries.get(0).date),
-                13f, 0f, Color.parseColor("#A8A8A8"), 1f);
-            lastTv.setLayoutParams(topMarginLp(dp(5)));
-            card.addView(lastTv);
-
-            card.setOnClickListener(v -> {
-                activePairingKey = key;
-                renderView();
-            });
-
+            card.setOnClickListener(v -> openPairing(group.getKey()));
             contentArea.addView(card);
         }
     }
 
-    private void renderPairingDetail(String key) {
-        String[] names = pairingNames(key);
+    private void renderPairingDetail(List<HistoryEntry> entries) {
+        String[] names = activePairingKey.split("\\|", 2);
         String nameA = names[0];
         String nameB = names[1];
 
-        List<HistoryEntry> entries = new ArrayList<>();
-        for (HistoryEntry entry : history) {
-            if (pairingKey(entry.team1Name, entry.team2Name).equals(key)) {
-                entries.add(entry);
-            }
-        }
+        TextView title = label(nameA + " vs " + nameB, 18f, 0.08f, Color.WHITE, 1f);
+        title.setTypeface(null, Typeface.BOLD);
+        contentArea.addView(title);
 
-        if (entries.isEmpty()) {
-            activePairingKey = null;
-            renderView();
-            return;
-        }
+        LinearLayout buttons = row(Gravity.END);
+        buttons.setPadding(0, 0, 0, dp(6));
+        addButton(buttons, "Ergebnis teilen", false, v ->
+            shareText(ShareText.forPairing(entries, nameA, nameB, GameDay.today())));
+        addButton(buttons, "Gruppe löschen", true, v -> confirmDeleteGroup(activePairingKey));
+        contentArea.addView(buttons);
+        renderHint(getString(R.string.history_detail_hint));
 
-        int games = entries.size();
-        int winsA = 0;
-        int winsB = 0;
-        int draws = 0;
-        int pointsA = 0;
-        int pointsB = 0;
-        for (HistoryEntry entry : entries) {
-            boolean aIs1 = entry.team1Name.equals(nameA);
-            pointsA += aIs1 ? entry.score1 : entry.score2;
-            pointsB += aIs1 ? entry.score2 : entry.score1;
-            if (nameA.equals(entry.winner)) {
-                winsA++;
-            } else if (nameB.equals(entry.winner)) {
-                winsB++;
-            } else {
-                draws++;
-            }
-        }
-        int decisiveGames = winsA + winsB;
-        int pctA = decisiveGames > 0 ? Math.round((winsA * 100f) / decisiveGames) : 0;
-        int pctB = decisiveGames > 0 ? 100 - pctA : 0;
+        renderSummary(entries, nameA, nameB);
 
-        LinearLayout statsCard = new LinearLayout(this);
-        statsCard.setOrientation(LinearLayout.VERTICAL);
-        statsCard.setBackground(ContextCompat.getDrawable(this, R.drawable.card_hot_gold));
-        LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statsLp.setMargins(0, 0, 0, dp(12));
-        statsCard.setLayoutParams(statsLp);
-        statsCard.setPadding(dp(16), dp(12), dp(16), dp(12));
-
-        TextView scoreLine = label(nameA + "  " + winsA + ":" + winsB + "  " + nameB,
-            20f, 0f, Color.parseColor("#FFE08A"), 1f);
-        scoreLine.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        statsCard.addView(scoreLine);
-
-        TextView subLine = label(games + " Spiele   |   " + pctA + "% : " + pctB + "%   |   Punkte " + pointsA + " : " + pointsB,
-            14f, 0f, Color.parseColor("#FFE8AE"), 1f);
-        subLine.setLayoutParams(topMarginLp(dp(6)));
-        statsCard.addView(subLine);
-
-        if (draws > 0) {
-            TextView drawsLine = label("Unentschieden: " + draws, 14f, 0f, Color.parseColor("#FFE8AE"), 1f);
-            drawsLine.setLayoutParams(topMarginLp(dp(4)));
-            statsCard.addView(drawsLine);
-        }
-
-        contentArea.addView(statsCard);
-
-        for (int i = 0; i < entries.size(); i++) {
+        LocalDate today = GameDay.today();
+        LocalDate previousDay = null;
+        int count = Math.min(entries.size(), visibleEntries);
+        for (int i = 0; i < count; i++) {
             HistoryEntry entry = entries.get(i);
+            LocalDate day = entry.gameDay();
+            if (i == 0 || !Objects.equals(day, previousDay)) {
+                String wins = MatchStats.of(GameDay.entriesOn(entries, day), nameA, nameB).wins();
+                contentArea.addView(dayHeader(GameDay.label(day, today), wins, i == 0));
+                previousDay = day;
+            }
             boolean newest = i == 0;
             boolean oldest = i == entries.size() - 1;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(ContextCompat.getDrawable(this, R.drawable.card_team1));
-            LinearLayout.LayoutParams cardLp = weightLp(1);
-            cardLp.setMargins(0, 0, 0, dp(8));
-            card.setLayoutParams(cardLp);
-            card.setPadding(dp(16), dp(12), dp(16), dp(12));
-
-            // Bei nur einem Spiel gibt es keine Reihenfolge zu erklaeren.
-            if (entries.size() > 1 && (newest || oldest)) {
-                TextView badge = label(
-                    getString(newest ? R.string.history_newest : R.string.history_oldest),
-                    11f, 0.12f, Color.parseColor(newest ? "#FFD700" : "#8A8A8A"), 1f);
-                badge.setTypeface(null, Typeface.BOLD);
-                badge.setPadding(0, 0, 0, dp(5));
-                card.addView(badge);
-            }
-
-            TextView tScore = label(
-                entry.team1Name + "  " + entry.score1 + " : " + entry.score2 + "  " + entry.team2Name,
-                18f, 0f, Color.WHITE, 1f);
-            tScore.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            card.addView(tScore);
-
-            TextView tWin = label("Gewinner: " + entry.winner, 14f, 0f, Color.parseColor("#FFD700"), 1f);
-            tWin.setTypeface(null, Typeface.BOLD);
-            tWin.setLayoutParams(topMarginLp(dp(6)));
-            card.addView(tWin);
-
-            String sub = entry.date;
-            if (entry.sessionLabel != null && !entry.sessionLabel.isEmpty()) {
-                sub += "   |   " + entry.sessionLabel;
-            }
-            TextView tDate = label(sub, 13f, 0f, Color.parseColor("#A8A8A8"), 1f);
-            tDate.setLayoutParams(topMarginLp(dp(5)));
-            card.addView(tDate);
-
-            TextView hint = label("Lang drücken zum Löschen", 12f, 0f, Color.parseColor("#707070"), 1f);
-            hint.setLayoutParams(topMarginLp(dp(8)));
-            card.addView(hint);
-
-            // Statt eines vorab berechneten Index wird beim Loeschen das
-            // konkrete Objekt entfernt - so kann kein falscher Eintrag
-            // erwischt werden, falls sich die Liste zwischendurch aendert.
-            card.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this, R.style.DarkDialog)
-                    .setTitle("Eintrag löschen?")
-                    .setMessage(entry.team1Name + "  " + entry.score1 + ":" + entry.score2
-                        + "  " + entry.team2Name + "\n" + entry.date)
-                    .setPositiveButton("Löschen", (dialog, which) -> {
-                        history.remove(entry);
-                        saveHistory();
-                        renderView();
-                    })
-                    .setNegativeButton("Abbrechen", null)
-                    .show();
-                return true;
-            });
-
             LinearLayout timelineRow = row(Gravity.TOP);
             timelineRow.addView(timelineMarker(newest, oldest));
-            timelineRow.addView(card);
+            timelineRow.addView(entryCard(entry, newest, oldest));
             contentArea.addView(timelineRow);
         }
+
+        if (count < entries.size()) {
+            Button more = smallBtn(getString(R.string.history_show_older, entries.size() - count));
+            more.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+            more.setOnClickListener(v -> {
+                visibleEntries += PAGE_SIZE;
+                renderView();
+            });
+            contentArea.addView(more);
+        }
+    }
+
+    private void renderSummary(List<HistoryEntry> entries, String nameA, String nameB) {
+        MatchStats stats = MatchStats.of(entries, nameA, nameB);
+        LinearLayout card = card(R.drawable.card_hot_gold, dp(6));
+
+        TextView scoreLine = label(nameA + "  " + stats.winsA + ":" + stats.winsB + "  " + nameB,
+            20f, 0f, Color.parseColor("#FFE08A"), 1f);
+        scoreLine.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        card.addView(scoreLine);
+
+        addLine(card, gamesText(stats.games) + "   |   " + stats.percentA() + "% : " + stats.percentB()
+            + "%   |   Punkte " + stats.pointsA + " : " + stats.pointsB, 14f, "#FFE8AE");
+        if (stats.schneiderA + stats.schneiderB > 0) {
+            addLine(card, "Schneider  " + stats.schneiderA + " : " + stats.schneiderB, 14f, "#FFE8AE");
+        }
+        if (stats.draws > 0) {
+            addLine(card, "Unentschieden: " + stats.draws, 14f, "#FFE8AE");
+        }
+        contentArea.addView(card);
+    }
+
+    private View dayHeader(String day, String wins, boolean first) {
+        LinearLayout header = row(Gravity.CENTER_VERTICAL);
+
+        // Der Zeitstrahl laeuft auch neben der Tageszeile weiter.
+        FrameLayout marker = new FrameLayout(this);
+        marker.setLayoutParams(new LinearLayout.LayoutParams(dp(22), ViewGroup.LayoutParams.MATCH_PARENT));
+        if (!first) {
+            View line = new View(this);
+            line.setBackgroundColor(Color.parseColor("#444444"));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                dp(2), ViewGroup.LayoutParams.MATCH_PARENT);
+            lp.leftMargin = dp(5);
+            marker.addView(line, lp);
+        }
+        header.addView(marker);
+
+        TextView dayTv = label(day, 15f, 0f, Color.parseColor("#DDDDDD"), 1f);
+        dayTv.setTypeface(null, Typeface.BOLD);
+        dayTv.setPadding(0, dp(8), 0, dp(8));
+        dayTv.setLayoutParams(weightLp(1));
+        header.addView(dayTv);
+
+        TextView winsTv = label(wins, 17f, 0f, Color.parseColor("#FFE08A"), 1f);
+        winsTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        winsTv.setPadding(dp(8), 0, dp(4), 0);
+        header.addView(winsTv);
+        return header;
+    }
+
+    private View entryCard(HistoryEntry entry, boolean newest, boolean oldest) {
+        LinearLayout card = card(R.drawable.card_team1, dp(8));
+        ((LinearLayout.LayoutParams) card.getLayoutParams()).width = 0;
+        ((LinearLayout.LayoutParams) card.getLayoutParams()).weight = 1;
+
+        // Bei nur einem Spiel gibt es keine Reihenfolge zu erklaeren.
+        if (newest != oldest) {
+            TextView badge = label(
+                getString(newest ? R.string.history_newest : R.string.history_oldest),
+                11f, 0.12f, Color.parseColor(newest ? "#FFD700" : "#9A9A9A"), 1f);
+            badge.setTypeface(null, Typeface.BOLD);
+            badge.setPadding(0, 0, 0, dp(5));
+            card.addView(badge);
+        }
+
+        TextView score = label(scoreLine(entry), 18f, 0f, Color.WHITE, 1f);
+        score.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        card.addView(score);
+
+        String winner = HistoryEntry.DRAW.equals(entry.winner)
+            ? HistoryEntry.DRAW : "Gewinner: " + entry.winner;
+        if (entry.isSchneider()) {
+            winner += "  ·  Schneider";
+        }
+        addLine(card, winner, 14f, "#FFD700");
+        String sub = entry.date;
+        if (!entry.sessionLabel.isEmpty()) {
+            sub += "   |   " + entry.sessionLabel;
+        }
+        addLine(card, sub, 13f, "#A8A8A8");
+
+        card.setOnLongClickListener(v -> {
+            confirm("Eintrag löschen?", scoreLine(entry) + "\n" + entry.date, "Löschen", () -> {
+                List<HistoryEntry> remaining = new ArrayList<>(history);
+                remaining.remove(entry);
+                changeHistory(remaining, "Spiel gelöscht");
+            });
+            return true;
+        });
+        return card;
+    }
+
+    private String scoreLine(HistoryEntry entry) {
+        return entry.team1Name + "  " + entry.score1 + " : " + entry.score2 + "  " + entry.team2Name;
+    }
+
+    private String gamesText(int games) {
+        return games + (games == 1 ? " Spiel" : " Spiele");
     }
 
     /**
@@ -461,173 +441,183 @@ public class HistoryActivity extends AppCompatActivity {
         return marker;
     }
 
-    private void exportHistory() {
-        if (history.isEmpty()) {
-            Toast.makeText(this, "Nichts zu exportieren.", Toast.LENGTH_SHORT).show();
+    // ---------------------------------------------------------------- Aendern
+
+    /** Speichert eine geaenderte Historie und bietet an, das zurueckzunehmen. */
+    private void changeHistory(List<HistoryEntry> changed, String message) {
+        List<HistoryEntry> before = history;
+        applyHistory(changed);
+        Snackbar bar = Snackbar.make(findViewById(R.id.rootLayout), message, UNDO_BAR_MS)
+            .setAction("Rückgängig", v -> applyHistory(before));
+        MainActivity.styleSnackbar(bar);
+        bar.show();
+    }
+
+    private void applyHistory(List<HistoryEntry> entries) {
+        HistoryEntry.sortNewestFirst(entries);
+        history = entries;
+        storage.saveHistory(history);
+        renderView();
+    }
+
+    private void confirm(String title, String message, String action, Runnable onConfirm) {
+        new AlertDialog.Builder(this, R.style.DarkDialog)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(action, (dialog, which) -> onConfirm.run())
+            .setNegativeButton("Abbrechen", null)
+            .show();
+    }
+
+    private void confirmDeleteGroup(String key) {
+        String[] names = key.split("\\|", 2);
+        confirm("Gruppe löschen?",
+            "Alle Einträge für " + names[0] + " vs " + names[1] + " werden gelöscht.", "Löschen", () -> {
+                List<HistoryEntry> remaining = new ArrayList<>(history);
+                remaining.removeIf(entry -> entry.pairingKey().equals(key));
+                changeHistory(remaining, "Gruppe gelöscht");
+            });
+    }
+
+    private void confirmClearAll() {
+        confirm("Historie löschen?",
+            "Alle " + history.size() + " Einträge werden gelöscht.", "Alles löschen",
+            () -> changeHistory(new ArrayList<>(), "Historie gelöscht"));
+    }
+
+    // ---------------------------------------------------------------- Teilen und Export
+
+    private void shareText(String text) {
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(share, "Ergebnis teilen"));
+    }
+
+    private void showExportMenu() {
+        new AlertDialog.Builder(this, R.style.DarkDialog)
+            .setTitle("Historie exportieren")
+            .setItems(new String[]{"Auf dem Gerät speichern", "Datei teilen"}, (dialog, which) -> {
+                if (which == 0) {
+                    saveLauncher.launch(EXPORT_FILE);
+                } else {
+                    shareExportFile();
+                }
+            })
+            .show();
+    }
+
+    private void writeExport(OutputStream out) throws IOException {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("history", storage.loadHistory());
+        data.put("pairings", buildGroups());
+        out.write(new Gson().toJson(data).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void saveExportTo(Uri uri) {
+        if (uri == null) {
             return;
         }
+        // "wt": eine vorhandene, laengere Datei wird vollstaendig ersetzt.
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) {
+                throw new IOException("Datei nicht beschreibbar");
+            }
+            writeExport(out);
+            toast("Historie gespeichert.");
+        } catch (IOException | RuntimeException e) {
+            toast("Export fehlgeschlagen.");
+        }
+    }
+
+    private void shareExportFile() {
+        File dir = new File(getCacheDir(), "export");
+        File file = new File(dir, EXPORT_FILE);
         try {
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("history", history);
-            data.put("pairings", buildGroups());
-            String json = new Gson().toJson(data);
-
-            File dir = new File(getCacheDir(), "export");
             if (!dir.exists() && !dir.mkdirs()) {
-                Toast.makeText(this, "Export fehlgeschlagen.", Toast.LENGTH_SHORT).show();
-                return;
+                throw new IOException("Ordner nicht anlegbar");
             }
-            File file = new File(dir, "watten_history_export.json");
-            // Bewusst OutputStreamWriter statt new FileWriter(file, charset):
-            // dieser FileWriter-Konstruktor existiert auf Android erst ab
-            // API 33, die App laeuft aber ab API 26.
-            try (java.io.Writer writer = new java.io.OutputStreamWriter(
-                    new java.io.FileOutputStream(file), StandardCharsets.UTF_8)) {
-                writer.write(json);
+            try (OutputStream out = new FileOutputStream(file)) {
+                writeExport(out);
             }
-
-            Uri uri = androidx.core.content.FileProvider.getUriForFile(
-                this, getPackageName() + ".provider", file);
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".provider", file);
             Intent share = new Intent(Intent.ACTION_SEND);
             share.setType("application/json");
             share.putExtra(Intent.EXTRA_STREAM, uri);
             share.putExtra(Intent.EXTRA_SUBJECT, "Watten Historie Export");
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(share, "Historie teilen"));
-        } catch (Exception e) {
-            Toast.makeText(this, "Export fehlgeschlagen.", Toast.LENGTH_SHORT).show();
+        } catch (IOException | RuntimeException e) {
+            toast("Export fehlgeschlagen.");
         }
     }
 
-    /**
-     * Ersetzt startActivityForResult / onActivityResult (seit API 30 deprecated).
-     */
-    private void registerImportLauncher() {
-        importLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() != RESULT_OK
-                    || result.getData() == null
-                    || result.getData().getData() == null) {
+    // ---------------------------------------------------------------- Import
+
+    /** Liest im Hintergrund, weil Dateien aus der Cloud langsam sein koennen. */
+    private void readImportFile(Uri uri) {
+        if (uri == null) {
+            return;
+        }
+        background.execute(() -> {
+            HistoryImport result = null;
+            String error = "Import fehlgeschlagen.";
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in != null) {
+                    result = HistoryImport.parse(
+                        HistoryImport.read(new InputStreamReader(in, StandardCharsets.UTF_8)));
+                }
+            } catch (HistoryImport.TooLargeException e) {
+                error = "Datei ist zu groß.";
+            } catch (IOException | RuntimeException ignored) {
+                // Meldung steht schon in error
+            }
+            HistoryImport finalResult = result;
+            String finalError = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
                     return;
                 }
-                handleImport(result.getData().getData());
+                if (finalResult == null) {
+                    toast(finalError);
+                } else {
+                    showImportDialog(finalResult);
+                }
             });
+        });
     }
 
-    private void openImportPicker() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("*/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            importLauncher.launch(Intent.createChooser(intent, "Historie importieren"));
-        } catch (Exception e) {
-            Toast.makeText(this, "Kein Datei-Manager gefunden.", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void handleImport(Uri uri) {
-        String raw;
-        try (InputStream inputStream = getContentResolver().openInputStream(uri);
-             BufferedReader reader = new BufferedReader(
-                 new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-
-            StringBuilder builder = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                builder.append(line);
-                if (builder.length() > MAX_IMPORT_BYTES) {
-                    Toast.makeText(this, "Datei ist zu groß.", Toast.LENGTH_LONG).show();
-                    return;
-                }
-            }
-            raw = builder.toString();
-        } catch (Exception e) {
-            Toast.makeText(this, "Import fehlgeschlagen.", Toast.LENGTH_LONG).show();
+    private void showImportDialog(HistoryImport imported) {
+        if (imported.valid.isEmpty()) {
+            toast("Keine gültige Historie in der Datei gefunden.");
             return;
         }
-
-        Gson gson = new Gson();
-        List<HistoryEntry> importedHistory = null;
-
-        // Variante 1: Export-Format mit Wrapper-Objekt {"history": [...]}
-        try {
-            Map<String, Object> wrapper = gson.fromJson(raw,
-                new TypeToken<Map<String, Object>>() {}.getType());
-            if (wrapper != null && wrapper.containsKey("history")) {
-                importedHistory = gson.fromJson(gson.toJson(wrapper.get("history")),
-                    new TypeToken<List<HistoryEntry>>() {}.getType());
-            }
-        } catch (Exception ignored) {
-        }
-
-        // Variante 2: nackte Liste [...]
-        if (importedHistory == null) {
-            try {
-                importedHistory = gson.fromJson(raw,
-                    new TypeToken<List<HistoryEntry>>() {}.getType());
-            } catch (Exception ignored) {
-            }
-        }
-
-        // ---------------------------------------------------------------
-        //  VALIDIERUNG - das war der schwerwiegendste Fehler der App.
-        //
-        //  Vorher wurden die importierten Daten ungeprueft gespeichert.
-        //  Fehlte in einem Eintrag der Teamname, ist pairingKey(null, ...)
-        //  mit einer NullPointerException abgestuerzt - und weil die
-        //  kaputten Daten da schon in den Prefs standen, ist die Historie
-        //  ab dann bei JEDEM Oeffnen erneut abgestuerzt. Herauskommen
-        //  konnte man nur noch ueber "App-Daten loeschen", also mit dem
-        //  Verlust aller Spiele.
-        //
-        //  Jetzt wird erst geprueft, dann gespeichert.
-        // ---------------------------------------------------------------
-        List<HistoryEntry> valid = new ArrayList<>();
-        int skipped = 0;
-        if (importedHistory != null) {
-            for (HistoryEntry entry : importedHistory) {
-                if (entry == null || !entry.isValid()) {
-                    skipped++;
-                    continue;
-                }
-                entry.sanitize();
-                valid.add(entry);
-                if (valid.size() >= MAX_IMPORT_ENTRIES) {
-                    break;
-                }
-            }
-        }
-
-        if (valid.isEmpty()) {
-            Toast.makeText(this, "Keine gültige Historie in der Datei gefunden.",
-                Toast.LENGTH_LONG).show();
+        if (imported.valid.size() > HistoryImport.MAX_ENTRIES) {
+            toast("Zu viele Spiele in der Datei (höchstens " + HistoryImport.MAX_ENTRIES + ").");
             return;
         }
+        List<HistoryEntry> missing = imported.missingIn(history);
+        int known = imported.valid.size() - missing.size();
 
-        String message = valid.size() + " Einträge gefunden.";
-        if (skipped > 0) {
-            message += " (" + skipped + " unvollständige übersprungen)";
+        String message = gamesText(imported.valid.size()) + " in der Datei, davon " + missing.size() + " neu.";
+        if (known > 0) {
+            message += "\nSchon vorhandene Spiele werden beim Hinzufügen übersprungen.";
         }
-        message += "\n\nErsetzen oder hinzufügen?";
+        if (imported.skipped > 0) {
+            message += "\nUnlesbar und ausgelassen: " + imported.skipped;
+        }
+        message += "\n\n\"Ersetzen\" löscht die bisherige Historie.";
 
         new AlertDialog.Builder(this, R.style.DarkDialog)
             .setTitle("Historie importieren")
             .setMessage(message)
-            .setPositiveButton("Ersetzen", (dialog, which) -> {
-                history = new ArrayList<>(valid);
-                HistoryEntry.sortNewestFirst(history);
-                activePairingKey = null;
-                saveHistory();
-                renderView();
+            .setPositiveButton("Hinzufügen", (dialog, which) -> {
+                List<HistoryEntry> combined = new ArrayList<>(history);
+                combined.addAll(missing);
+                changeHistory(combined, gamesText(missing.size()) + " hinzugefügt");
             })
-            .setNeutralButton("Hinzufügen", (dialog, which) -> {
-                history.addAll(valid);
-                HistoryEntry.sortNewestFirst(history);
-                activePairingKey = null;
-                saveHistory();
-                renderView();
-            })
+            .setNeutralButton("Ersetzen", (dialog, which) ->
+                changeHistory(new ArrayList<>(imported.valid), "Historie ersetzt"))
             .setNegativeButton("Abbrechen", null)
             .show();
     }
@@ -635,76 +625,33 @@ public class HistoryActivity extends AppCompatActivity {
     private Map<String, List<HistoryEntry>> buildGroups() {
         Map<String, List<HistoryEntry>> groups = new LinkedHashMap<>();
         for (HistoryEntry entry : history) {
-            String key = pairingKey(entry.team1Name, entry.team2Name);
-            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(entry);
+            groups.computeIfAbsent(entry.pairingKey(), k -> new ArrayList<>()).add(entry);
         }
         return groups;
     }
 
-    private void confirmDeleteGroup(String key) {
-        String[] names = pairingNames(key);
-        new AlertDialog.Builder(this, R.style.DarkDialog)
-            .setTitle("Gruppe löschen?")
-            .setMessage("Alle Einträge für " + names[0] + " vs " + names[1] + " werden gelöscht.")
-            .setPositiveButton("Löschen", (dialog, which) -> {
-                history.removeIf(entry -> pairingKey(entry.team1Name, entry.team2Name).equals(key));
-                saveHistory();
-                activePairingKey = null;
-                renderView();
-            })
-            .setNegativeButton("Abbrechen", null)
-            .show();
+    private void toast(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
-    private void confirmClearAll() {
-        new AlertDialog.Builder(this, R.style.DarkDialog)
-            .setTitle("Alles löschen?")
-            .setMessage("Die gesamte Spielhistorie wird unwiderruflich gelöscht.")
-            .setPositiveButton("Löschen", (dialog, which) -> {
-                history.clear();
-                saveHistory();
-                activePairingKey = null;
-                renderView();
-            })
-            .setNegativeButton("Abbrechen", null)
-            .show();
+    // ---------------------------------------------------------------- Bausteine
+
+    private LinearLayout card(int background, int bottomMargin) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(ContextCompat.getDrawable(this, background));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, bottomMargin);
+        card.setLayoutParams(lp);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        return card;
     }
 
-    private void saveHistory() {
-        prefs.edit().putString("history", new Gson().toJson(history)).apply();
-    }
-
-    /**
-     * Laedt die Historie und wirft dabei unbrauchbare Eintraege weg.
-     * Dadurch repariert sich eine bereits beschaedigte Installation beim
-     * naechsten Oeffnen von selbst, statt weiter abzustuerzen.
-     */
-    private void loadHistory() {
-        List<HistoryEntry> loaded = null;
-        try {
-            String json = prefs.getString("history", null);
-            if (json != null) {
-                loaded = new Gson().fromJson(json, new TypeToken<List<HistoryEntry>>() {}.getType());
-            }
-        } catch (Exception ignored) {
-        }
-
-        history = new ArrayList<>();
-        boolean repaired = false;
-        if (loaded != null) {
-            for (HistoryEntry entry : loaded) {
-                if (entry == null || !entry.isValid()) {
-                    repaired = true;
-                    continue;
-                }
-                entry.sanitize();
-                history.add(entry);
-            }
-        }
-        HistoryEntry.sortNewestFirst(history);
-        if (repaired) {
-            saveHistory();
-        }
+    private void addLine(LinearLayout card, String text, float sizeSp, String color) {
+        TextView line = label(text, sizeSp, 0f, Color.parseColor(color), 1f);
+        line.setLayoutParams(topMarginLp(dp(5)));
+        card.addView(line);
     }
 
     private LinearLayout row(int gravity) {
@@ -731,16 +678,16 @@ public class HistoryActivity extends AppCompatActivity {
     private Button smallBtn(String text) {
         Button button = new Button(this);
         button.setText(text);
-        button.setTextSize(10f);
+        button.setTextSize(12f);
         button.setAllCaps(false);
         button.setTypeface(null, Typeface.BOLD);
         button.setTextColor(Color.parseColor("#DDDDDD"));
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+        button.setBackgroundTintList(ColorStateList.valueOf(
             Color.parseColor("#1C1C1C")));
         int hp = dp(12);
         button.setPadding(hp, 0, hp, 0);
         button.setLayoutParams(new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         return button;
     }
 

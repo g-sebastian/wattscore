@@ -24,8 +24,8 @@
         <Button
             android:id="@+id/btnBack"
             style="@style/PointButton"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:text="@string/icon_back"
             android:contentDescription="@string/cd_back"
             android:textSize="20sp"
@@ -49,6 +49,7 @@
     </LinearLayout>
 
     <ScrollView
+        android:id="@+id/scrollView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"

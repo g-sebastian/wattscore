@@ -7,6 +7,7 @@ import java.util.UUID;
 public class GameSession {
     /** Undo-Verlauf begrenzen, damit er bei langen Abenden nicht unbegrenzt waechst. */
     static final int UNDO_LIMIT = 50;
+    private static final int MAX_STORED_SCORE = 99;
 
     public String id;
     public String label;          // "Spiel 1", "Spiel 2" or custom
@@ -47,18 +48,21 @@ public class GameSession {
     }
 
     /**
-     * Schreibt einem Team Punkte gut (oder zieht sie ab), begrenzt auf
-     * 0 bis maxScore.
+     * Schreibt einem Team Punkte gut oder zieht sie ab, nie unter 0.
      *
-     * Protokolliert wird die tatsaechlich gutgeschriebene Differenz, nicht
-     * der gedrueckte Knopf: bei Stand 14 und "+5" also "+1". So passt die
-     * Summe im Protokoll immer zum Punktestand.
+     * Das Ziel darf ueberschritten werden: wer bei 13 steht und 4 macht, hat
+     * mit 17 gewonnen. Danach ist Schluss - Pluspunkte sind erst wieder
+     * moeglich, wenn der Stand durch Abzug oder Rueckgaengig unter das Ziel
+     * faellt.
      *
-     * @return die Differenz; 0, wenn sich nichts geaendert hat
+     * @return die tatsaechliche Differenz; 0, wenn sich nichts geaendert hat
      */
-    public int addPoints(int team, int points, int maxScore) {
+    public int addPoints(int team, int points, int target) {
+        if (points > 0 && isOver(target)) {
+            return 0;
+        }
         int before = (team == 1) ? score1 : score2;
-        int after = Math.min(maxScore, Math.max(0, before + points));
+        int after = Math.max(0, before + points);
         int delta = after - before;
         if (delta == 0) {
             return 0;
@@ -80,10 +84,19 @@ public class GameSession {
 
         // Faellt der Stand wieder unter das Ziel, darf der Gewinner-Dialog
         // erneut kommen.
-        if (score1 < maxScore && score2 < maxScore) {
+        if (!isOver(target)) {
             winAnnounced = false;
         }
         return delta;
+    }
+
+    public boolean isOver(int target) {
+        return score1 >= target || score2 >= target;
+    }
+
+    /** Name des fuehrenden Teams oder "Unentschieden". */
+    public String leader() {
+        return HistoryEntry.winnerOf(team1Name, score1, team2Name, score2);
     }
 
     public boolean canUndo() {
@@ -111,6 +124,23 @@ public class GameSession {
         return true;
     }
 
+    /** Kopie des Punktestands, um ein Speichern oder Zuruecksetzen umzukehren. */
+    public GameSession copy() {
+        GameSession copy = new GameSession(id, label, team1Name, team2Name);
+        copy.restoreScores(this);
+        return copy;
+    }
+
+    /** Uebernimmt Punkte, Protokoll und Undo-Verlauf, nicht aber die Namen. */
+    public void restoreScores(GameSession other) {
+        score1 = other.score1;
+        score2 = other.score2;
+        moves1 = new ArrayList<>(other.moves1);
+        moves2 = new ArrayList<>(other.moves2);
+        undoSteps = new ArrayList<>(other.undoSteps);
+        winAnnounced = other.winAnnounced;
+    }
+
     /** Setzt Punkte, Protokoll und Undo-Verlauf zurueck. Die Namen bleiben. */
     public void resetScores() {
         score1 = 0;
@@ -133,7 +163,7 @@ public class GameSession {
      * Diese Methode fuellt fehlende Felder mit sinnvollen Werten auf und
      * wird nach jedem Laden aufgerufen.
      */
-    public void sanitize(int maxScore) {
+    public void sanitize() {
         if (id == null || id.trim().isEmpty()) {
             id = UUID.randomUUID().toString();
         }
@@ -161,7 +191,7 @@ public class GameSession {
 
         // Punktestaende auf den gueltigen Bereich zurechtstutzen, falls
         // manipulierte oder beschaedigte Daten geladen wurden.
-        score1 = Math.min(maxScore, Math.max(0, score1));
-        score2 = Math.min(maxScore, Math.max(0, score2));
+        score1 = Math.min(MAX_STORED_SCORE, Math.max(0, score1));
+        score2 = Math.min(MAX_STORED_SCORE, Math.max(0, score2));
     }
 }

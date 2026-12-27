@@ -42,15 +42,49 @@ public class GameSessionTest {
     }
 
     @Test
-    public void undoOfClampedMoveRestoresExactScore() {
+    public void scoreMayExceedTargetAndUndoRestoresIt() {
         GameSession s = session();
         s.addPoints(1, 5, MAX);
         s.addPoints(1, 5, MAX);
-        s.addPoints(1, 4, MAX);
-        assertEquals(1, s.addPoints(1, 5, MAX));
-        assertEquals(15, s.score1);
+        s.addPoints(1, 3, MAX);
+        assertEquals(4, s.addPoints(1, 4, MAX));
+        assertEquals(17, s.score1);
         s.undo();
-        assertEquals(14, s.score1);
+        assertEquals(13, s.score1);
+    }
+
+    @Test
+    public void noTeamCanScoreAfterTheGameIsOver() {
+        GameSession s = session();
+        for (int i = 0; i < 3; i++) {
+            s.addPoints(1, 5, MAX);
+        }
+        assertEquals(0, s.addPoints(2, 5, MAX));
+        assertEquals(0, s.addPoints(1, 2, MAX));
+        assertEquals(-2, s.addPoints(1, -2, MAX));
+        assertEquals(5, s.addPoints(2, 5, MAX));
+    }
+
+    @Test
+    public void penaltyIsLimitedToZeroAndUndoneExactly() {
+        GameSession s = session();
+        s.score2 = 1;
+        assertEquals(-1, s.addPoints(2, -2, MAX));
+        s.undo();
+        assertEquals(1, s.score2);
+    }
+
+    @Test
+    public void copyRestoresGameAfterReset() {
+        GameSession s = session();
+        s.addPoints(1, 5, MAX);
+        GameSession before = s.copy();
+        s.resetScores();
+        s.restoreScores(before);
+        assertEquals(5, s.score1);
+        assertTrue(s.undo());
+        assertEquals(0, s.score1);
+        assertEquals(5, before.score1);
     }
 
     @Test
@@ -79,8 +113,9 @@ public class GameSessionTest {
         for (int i = 0; i < 3; i++) {
             s.addPoints(1, 5, MAX);
         }
+        s.score2 = 4;
         s.winAnnounced = true;
-        s.addPoints(2, 2, MAX);
+        s.addPoints(2, -2, MAX);
         s.undo();
         assertTrue(s.winAnnounced);
     }
@@ -93,7 +128,7 @@ public class GameSessionTest {
 
         Gson gson = new Gson();
         GameSession loaded = gson.fromJson(gson.toJson(s), GameSession.class);
-        loaded.sanitize(MAX);
+        loaded.sanitize();
 
         assertTrue(loaded.undo());
         assertEquals(3, loaded.score1);
@@ -107,7 +142,7 @@ public class GameSessionTest {
         String json = "{\"id\":\"a\",\"label\":\"Spiel 1\",\"team1Name\":\"A\",\"team2Name\":\"B\","
             + "\"score1\":7,\"score2\":2,\"moves1\":[\"+5\",\"+2\"],\"moves2\":[\"+2\"],\"active\":true}";
         GameSession loaded = new Gson().fromJson(json, GameSession.class);
-        loaded.sanitize(MAX);
+        loaded.sanitize();
 
         assertEquals(7, loaded.score1);
         assertFalse(loaded.canUndo());

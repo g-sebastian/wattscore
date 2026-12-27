@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Normale und grosse Displays. Die Punktzahl steht in dp: sie ist auch ohne die
+         Schriftvergroesserung des Systems riesig und soll nichts verdraengen. -->
+    <dimen name="score_text">96dp</dimen>
+    <dimen name="point_button">60dp</dimen>
+    <dimen name="penalty_button">54dp</dimen>
+    <dimen name="team_name_height">44dp</dimen>
+</resources>
