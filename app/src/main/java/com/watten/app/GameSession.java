@@ -108,6 +108,11 @@ public class GameSession {
         return !undoSteps.isEmpty();
     }
 
+    /** Der Schritt, den undo() als naechstes zuruecknimmt, oder null. */
+    public UndoStep nextUndo() {
+        return canUndo() ? undoSteps.get(undoSteps.size() - 1) : null;
+    }
+
     /** Macht den letzten Schritt rueckgaengig. @return false, wenn es keinen gibt */
     public boolean undo() {
         if (!canUndo()) {

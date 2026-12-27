@@ -11,9 +11,16 @@
     <!-- Vorlesbare Beschreibungen fuer TalkBack (die Symbole allein
          werden sonst als unverstaendliche Zeichen vorgelesen) -->
     <string name="cd_undo">Letzte Eingabe r&#x00FC;ckg&#x00E4;ngig machen</string>
+    <string name="cd_undo_change">R&#x00FC;ckg&#x00E4;ngig machen: %1$s von %2$d auf %3$d</string>
     <string name="cd_history">Spielhistorie &#x00F6;ffnen</string>
     <string name="cd_more">Weitere Optionen</string>
     <string name="cd_back">Zur&#x00FC;ck</string>
+
+    <!-- Was Rueckgaengig aendert: Team, Stand vorher und nachher -->
+    <string name="undo_change">%1$s: %2$d &#x2192; %3$d</string>
+    <string name="undo_preview">R&#x00FC;ckg&#x00E4;ngig &#x00E4;ndert %1$s: %2$d &#x2192; %3$d</string>
+    <string name="action_undo">R&#x00FC;ckg&#x00E4;ngig</string>
+    <string name="action_restore">Wiederherstellen</string>
 
     <!-- Hinweise -->
     <string name="hint_tabs">Tab lange dr&#x00FC;cken = umbenennen oder l&#x00F6;schen</string>

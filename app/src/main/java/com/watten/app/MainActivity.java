@@ -52,6 +52,8 @@ public class MainActivity extends AppCompatActivity {
     private static final int UNDO_BAR_MS = 8000;
     private static final int MAX_TEAM_SUGGESTIONS = 8;
     private static final int MOVES_SHOW = 10;
+    /** Damit der Punktestand hinter dem Namen immer lesbar bleibt. */
+    private static final int MAX_NAME_IN_UNDO = 14;
 
     private List<GameSession> sessions = new ArrayList<>();
     private int currentIdx = 0;
@@ -92,6 +94,7 @@ public class MainActivity extends AppCompatActivity {
     /** Offener Dialog; verhindert, dass ein Doppeltipp zwei Dialoge oeffnet. */
     private AlertDialog openDialog;
     private Snackbar undoBar;
+    private Toast undoPreview;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable allowSleep =
@@ -213,20 +216,23 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Kurze Meldung mit der Moeglichkeit, die Aktion zurueckzunehmen. */
-    private void showUndoBar(String text, Runnable undo) {
-        undoBar = Snackbar.make(findViewById(R.id.rootLayout), text, UNDO_BAR_MS)
-            .setAction("Rückgängig", v -> {
-                if (undoBar == null) {
-                    return; // zweiter Tipp, waehrend die Leiste ausblendet
-                }
-                undoBar = null;
-                undo.run();
-                saveSessions();
-                rebuildTabs();
-                updateUI();
-            });
-        styleSnackbar(undoBar);
-        undoBar.show();
+    private void showUndoBar(String text, int action, Runnable undo) {
+        Snackbar bar = Snackbar.make(findViewById(R.id.rootLayout), text, UNDO_BAR_MS);
+        bar.setAction(action, v -> {
+            // Zweiter Tipp oder schon ueberholt, waehrend die Leiste ausblendet
+            if (undoBar != bar) {
+                return;
+            }
+            undoBar = null;
+            undo.run();
+            saveSessions();
+            rebuildTabs();
+            updateUI();
+            checkWin();
+        });
+        styleSnackbar(bar);
+        undoBar = bar;
+        bar.show();
     }
 
     static void styleSnackbar(Snackbar snackbar) {
@@ -306,6 +312,10 @@ public class MainActivity extends AppCompatActivity {
         }
 
         btnUndo.setOnClickListener(v -> performUndo());
+        btnUndo.setOnLongClickListener(v -> {
+            previewUndo();
+            return true;
+        });
         btnHistory.setOnClickListener(v -> startActivity(
             // SINGLE_TOP: ein Doppeltipp soll keine zweite Historie oeffnen.
             new Intent(this, HistoryActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)));
@@ -471,7 +481,7 @@ public class MainActivity extends AppCompatActivity {
         selectTab(session == activeBefore
             ? Math.min(idx, sessions.size() - 1)
             : sessions.indexOf(activeBefore));
-        showUndoBar("\"" + title + "\" gelöscht", () -> {
+        showUndoBar("\"" + title + "\" gelöscht", R.string.action_undo, () -> {
             sessions.add(idx, session);
             currentIdx = sessions.indexOf(activeBefore);
         });
@@ -498,19 +508,59 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void performUndo() {
-        if (!cur().undo()) {
+        GameSession session = cur();
+        if (!session.canUndo()) {
             return;
         }
+        GameSession before = session.copy();
+        String change = undoText(session, R.string.undo_change, MAX_NAME_IN_UNDO);
+        session.undo();
         dismissUndoBar();
         saveSessions();
         updateUI();
         vibrate(28);
+        showUndoBar(change, R.string.action_restore, () -> {
+            session.restoreScores(before);
+            // Das Spielziel kann inzwischen hoeher sein.
+            session.winAnnounced &= session.isOver(target);
+        });
+    }
+
+    /** Sagt vorab, was Rueckgaengig aendern wuerde, ohne etwas zu aendern. */
+    private void previewUndo() {
+        GameSession session = cur();
+        if (!session.canUndo()) {
+            return;
+        }
+        if (undoPreview != null) {
+            undoPreview.cancel();
+        }
+        // Toast statt Leiste: eine offene "Wiederherstellen"-Leiste bleibt stehen.
+        undoPreview = Toast.makeText(this,
+            undoText(session, R.string.undo_preview, MAX_NAME_IN_UNDO), Toast.LENGTH_LONG);
+        undoPreview.show();
+    }
+
+    /** Welches Team Rueckgaengig trifft, mit Punktestand vorher und nachher. */
+    private String undoText(GameSession session, int format, int maxName) {
+        UndoStep step = session.nextUndo();
+        String name = step.team == 1 ? session.team1Name : session.team2Name;
+        int score = step.team == 1 ? session.score1 : session.score2;
+        return getString(format, shorten(name, maxName), score, score - step.delta);
     }
 
     private void updateUndoButton() {
-        boolean canUndo = cur().canUndo();
+        GameSession session = cur();
+        boolean canUndo = session.canUndo();
         btnUndo.setAlpha(canUndo ? 1f : 0.18f);
         btnUndo.setEnabled(canUndo);
+        if (undoPreview != null) {
+            undoPreview.cancel(); // der Stand hat sich geaendert
+            undoPreview = null;
+        }
+        btnUndo.setContentDescription(canUndo
+            ? undoText(session, R.string.cd_undo_change, Integer.MAX_VALUE)
+            : getString(R.string.cd_undo));
     }
 
     private void animateScore(TextView view, boolean positive) {
@@ -609,7 +659,7 @@ public class MainActivity extends AppCompatActivity {
         saveSessions();
         history = storage.loadHistory();
         updateUI();
-        showUndoBar("Gespeichert: " + entry.score1 + " : " + entry.score2, () -> {
+        showUndoBar("Gespeichert: " + entry.score1 + " : " + entry.score2, R.string.action_undo, () -> {
             storage.removeFromHistory(entry);
             history = storage.loadHistory();
             // Der Dialog soll nach dem Zurueckholen nicht sofort wieder aufgehen.
@@ -683,7 +733,7 @@ public class MainActivity extends AppCompatActivity {
         session.resetScores();
         saveSessions();
         updateUI();
-        showUndoBar("Punkte zurückgesetzt", () -> session.restoreScores(before));
+        showUndoBar("Punkte zurückgesetzt", R.string.action_undo, () -> session.restoreScores(before));
     }
 
     private void showTeamRenameMenu() {

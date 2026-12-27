@@ -2,6 +2,7 @@ package com.watten.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.Gson;
@@ -72,6 +73,22 @@ public class GameSessionTest {
         assertEquals(-1, s.addPoints(2, -2, MAX));
         s.undo();
         assertEquals(1, s.score2);
+    }
+
+    @Test
+    public void nextUndoNamesTheStepThatUndoTakesBack() {
+        GameSession s = session();
+        assertNull(s.nextUndo());
+        s.addPoints(1, 5, MAX);
+        s.addPoints(2, 1, MAX);
+        s.addPoints(2, -2, MAX);
+        assertEquals(2, s.nextUndo().team);
+        assertEquals(-1, s.nextUndo().delta);
+        assertEquals(0, s.score2); // nur nachgesehen, nichts geaendert
+        s.undo();
+        assertEquals(1, s.nextUndo().delta);
+        s.undo();
+        assertEquals(1, s.nextUndo().team);
     }
 
     @Test

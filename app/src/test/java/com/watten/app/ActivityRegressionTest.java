@@ -33,6 +33,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowToast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -179,6 +180,154 @@ public class ActivityRegressionTest {
             assertNotEquals(0, intent.getFlags() & Intent.FLAG_ACTIVITY_SINGLE_TOP);
         }
         assertTrue(started > 0);
+    }
+
+    // ---------------------------------------------------------------- Rueckgaengig-Knopf
+
+    @Test
+    public void undoShowsChangeAndCanBeRestoredExactly() {
+        MainActivity main = openMain().get();
+        tap(main, R.id.btn5Team2);
+        tap(main, R.id.btn3Team1);
+        tap(main, R.id.btnMinus2Team1);
+        String before = new Gson().toJson(activeSession());
+
+        tap(main, R.id.btnUndo);
+        assertEquals("TEAM 1: 1 → 3", snackbarText(main));
+        assertEquals(3, activeSession().score1);
+        View restore = snackbarAction(main);
+        assertEquals("Wiederherstellen", ((TextView) restore).getText().toString());
+        restore.performClick();
+        restore.performClick();
+        idle();
+        assertEquals(before, new Gson().toJson(activeSession()));
+        assertEquals("1", text(main, R.id.tvScore1));
+    }
+
+    @Test
+    public void undoButtonDescribesNextStepWithoutChangingAnything() {
+        prefs.edit().putString("sessions", "[{\"team1Name\":\"A\","
+            + "\"team2Name\":\"DONAUDAMPFSCHIFFFAHRTSGESELLSCHAFT\"}]").commit();
+        MainActivity main = openMain().get();
+        View undo = main.findViewById(R.id.btnUndo);
+        assertEquals("Letzte Eingabe rückgängig machen", undo.getContentDescription());
+
+        tap(main, R.id.btn5Team2);
+        tap(main, R.id.btn4Team2);
+        // Gekuerzt wird der Name, nie der Punktestand.
+        assertEquals("Rückgängig machen: DONAUDAMPFSCHIFFFAHRTSGESELLSCHAFT von 9 auf 5",
+            undo.getContentDescription());
+        longTap(undo);
+        assertEquals("Rückgängig ändert DONAUDAMPFSCHI…: 9 → 5", ShadowToast.getTextOfLatestToast());
+        assertEquals("9", text(main, R.id.tvScore2));
+        assertEquals(9, activeSession().score2);
+
+        // Die Vorschau laesst eine offene "Wiederherstellen"-Leiste stehen.
+        tap(main, R.id.btnUndo);
+        longTap(undo);
+        assertEquals("DONAUDAMPFSCHI…: 9 → 5", snackbarText(main));
+        tap(snackbarAction(main));
+        assertEquals(9, activeSession().score2);
+
+        tap(main, R.id.btnUndo);
+        tap(main, R.id.btnUndo);
+        assertFalse(undo.isEnabled());
+        assertEquals("Letzte Eingabe rückgängig machen", undo.getContentDescription());
+    }
+
+    @Test
+    public void undoDescriptionFollowsTabAndTeamName() {
+        MainActivity main = openMain().get();
+        LinearLayout tabs = main.findViewById(R.id.tabStrip);
+        View undo = main.findViewById(R.id.btnUndo);
+        tap(main, R.id.btn3Team1);
+        tap(tabs.getChildAt(1));
+        assertEquals("Letzte Eingabe rückgängig machen", undo.getContentDescription());
+        tap(main, R.id.btn2Team2);
+        assertEquals("Rückgängig machen: TEAM 2 von 2 auf 0", undo.getContentDescription());
+        tap(tabs.getChildAt(0));
+        assertEquals("Rückgängig machen: TEAM 1 von 3 auf 0", undo.getContentDescription());
+        main.findViewById(R.id.cardTeam1).performLongClick();
+        idle();
+        ((EditText) find(dialog().getWindow().getDecorView(), v -> v instanceof EditText)).setText("Sebi");
+        press(dialog(), AlertDialog.BUTTON_POSITIVE);
+        assertEquals("Rückgängig machen: SEBI von 3 auf 0", undo.getContentDescription());
+    }
+
+    /** Eine ueberholte Leiste blendet noch aus: ihr Knopf darf nichts mehr tun. */
+    @Test
+    public void outdatedRestoreDoesNothing() {
+        MainActivity main = openMain().get();
+        LinearLayout tabs = main.findViewById(R.id.tabStrip);
+        tap(tabs.getChildAt(1));
+        tap(tabs.getChildAt(0));
+        tap(main, R.id.btn5Team1);
+        tap(main, R.id.btn3Team1);
+        tap(main, R.id.btn2Team1);
+
+        // Nochmals Rueckgaengig
+        tap(main, R.id.btnUndo);
+        View first = snackbarAction(main);
+        main.findViewById(R.id.btnUndo).performClick();
+        first.performClick();
+        assertEquals(5, activeSession().score1);
+        idle();
+        tap(snackbarAction(main));
+        assertEquals(8, activeSession().score1);
+
+        // Neue Punkte
+        tap(main, R.id.btnUndo);
+        View second = snackbarAction(main);
+        main.findViewById(R.id.btn4Team2).performClick();
+        second.performClick();
+        idle();
+        assertEquals(5, activeSession().score1);
+        assertEquals(4, activeSession().score2);
+
+        // Tabwechsel
+        tap(main, R.id.btnUndo);
+        View third = snackbarAction(main);
+        tabs.getChildAt(1).performClick();
+        third.performClick();
+        idle();
+        assertEquals(0, activeSession().score2);
+        assertEquals(0, storage.loadSessions().get(0).score2);
+
+        // Zuruecksetzen: dessen eigene Leiste ist jetzt die gueltige
+        tap(tabs.getChildAt(0));
+        tap(main, R.id.btn4Team2);
+        tap(main, R.id.btnUndo);
+        View fourth = snackbarAction(main);
+        tap(main, R.id.btnMenu);
+        dialog().getListView().performItemClick(null, 1, 1);
+        fourth.performClick();
+        assertEquals(0, activeSession().score1);
+        assertEquals(0, activeSession().score2);
+        idle();
+        tap(snackbarAction(main));
+        assertEquals(5, activeSession().score1);
+    }
+
+    @Test
+    public void undoFromWinDialogCanBeRestored() {
+        MainActivity main = openMain().get();
+        winGame(main);
+        press(dialog(), AlertDialog.BUTTON_NEUTRAL);
+        assertEquals("TEAM 1: 17 → 14", snackbarText(main));
+        assertEquals(14, activeSession().score1);
+
+        // Der Sieg ist wieder da und noch nicht gespeichert, also fragt die App erneut.
+        tap(snackbarAction(main));
+        assertEquals(17, activeSession().score1);
+        assertTrue(dialog().isShowing());
+        press(dialog(), AlertDialog.BUTTON_NEGATIVE);
+
+        // Schon geschlossener Gewinn-Dialog: Wiederherstellen fragt nicht nochmal.
+        tap(main, R.id.btnUndo);
+        tap(snackbarAction(main));
+        assertEquals(17, activeSession().score1);
+        assertTrue(activeSession().winAnnounced);
+        assertFalse(dialog().isShowing());
     }
 
     // ---------------------------------------------------------------- Historie
@@ -364,6 +513,14 @@ public class ActivityRegressionTest {
         View action = activity.findViewById(com.google.android.material.R.id.snackbar_action);
         assertNotNull("Keine Leiste zum Rueckgaengigmachen", action);
         return action;
+    }
+
+    private static String snackbarText(Activity activity) {
+        return text(activity, com.google.android.material.R.id.snackbar_text);
+    }
+
+    private static String text(Activity activity, int id) {
+        return ((TextView) activity.findViewById(id)).getText().toString();
     }
 
     private static View withText(Activity activity, String text) {
