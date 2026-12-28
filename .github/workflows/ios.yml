@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -23,12 +23,18 @@ jobs:
           - name: logik
             device: iPhone 17
             tests: WattScoreTests
-          - name: iphone-17
+          - name: iphone-17-spiel
             device: iPhone 17
-            tests: WattScoreUITests
-          - name: iphone-se
+            tests: WattScoreUITests/GameFlowTests
+          - name: iphone-17-verwaltung
+            device: iPhone 17
+            tests: WattScoreUITests/ManageFlowTests
+          - name: iphone-se-spiel
             device: iPhone SE (3rd generation)
-            tests: WattScoreUITests
+            tests: WattScoreUITests/GameFlowTests
+          - name: iphone-se-verwaltung
+            device: iPhone SE (3rd generation)
+            tests: WattScoreUITests/ManageFlowTests
     name: ${{ matrix.name }}
     defaults:
       run:

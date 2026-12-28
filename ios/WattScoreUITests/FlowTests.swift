@@ -1,8 +1,8 @@
 import XCTest
 
 /// Bedient die App wie eine Person und macht dabei Bilder zum Anschauen.
-final class FlowTests: XCTestCase {
-    private var app: XCUIApplication!
+class FlowTests: XCTestCase {
+    fileprivate var app: XCUIApplication!
 
     override func setUp() {
         continueAfterFailure = false
@@ -10,7 +10,7 @@ final class FlowTests: XCTestCase {
         app.launchArguments = ["--uitest", "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
     }
 
-    private func launch(withData: Bool = false) {
+    fileprivate func launch(withData: Bool = false) {
         if withData {
             app.launchEnvironment["UITEST_history"] = demoHistory()
             app.launchEnvironment["UITEST_sessions"] = """
@@ -38,25 +38,27 @@ final class FlowTests: XCTestCase {
         return "[\(entries.joined(separator: ","))]"
     }
 
-    private func tap(_ ids: String...) {
+    fileprivate func tap(_ ids: String...) {
         for id in ids { app.buttons[id].firstMatch.tap() }
     }
 
-    private func score(_ team: Int) -> String {
+    fileprivate func score(_ team: Int) -> String {
         app.staticTexts["score\(team)"].label.components(separatedBy: ", ").last ?? ""
     }
 
-    private func see(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    fileprivate func see(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 8), "\(element) fehlt", file: file, line: line)
     }
 
-    private func picture(_ name: String) {
+    fileprivate func picture(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+}
 
+final class GameFlowTests: FlowTests {
     func testPlayUndoAndWin() {
         launch(withData: true)
         see(app.staticTexts["Heute  3 : 1"])
@@ -92,6 +94,22 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(score(1), "0 Punkte")
     }
 
+    func testStateSurvivesRestart() {
+        launch()
+        tap("team2.plus5", "addSession", "team1.plus4")
+        app.terminate()
+        app.launchArguments.append("--keep-data")
+        app.launch()
+        XCTAssertEqual(score(1), "4 Punkte")
+        tap("tab0")
+        XCTAssertEqual(score(2), "5 Punkte")
+        tap("undo")
+        XCTAssertEqual(score(2), "0 Punkte")
+        picture("11-neues-spiel")
+    }
+}
+
+final class ManageFlowTests: FlowTests {
     func testHistory() {
         launch(withData: true)
         tap("history")
@@ -156,19 +174,5 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["tab1"].exists)
         tap("undoBarAction")
         see(app.buttons["tab1"])
-    }
-
-    func testStateSurvivesRestart() {
-        launch()
-        tap("team2.plus5", "addSession", "team1.plus4")
-        app.terminate()
-        app.launchArguments.append("--keep-data")
-        app.launch()
-        XCTAssertEqual(score(1), "4 Punkte")
-        tap("tab0")
-        XCTAssertEqual(score(2), "5 Punkte")
-        tap("undo")
-        XCTAssertEqual(score(2), "0 Punkte")
-        picture("11-neues-spiel")
     }
 }

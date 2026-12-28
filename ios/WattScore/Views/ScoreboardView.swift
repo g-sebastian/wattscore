@@ -364,6 +364,13 @@ private struct TeamCard: View {
                 .padding(.top, 4)
             }
             .clipped()
+            // Passt nicht alles hinein, läuft das Protokoll unten weich aus.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                }
+            }
     }
 
     private func animate(_ positive: Bool) {

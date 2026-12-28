@@ -83,6 +83,8 @@ struct ScoreChange: Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
+    /// Oberflächentests laufen auf langsamen Rechnern und brauchen mehr Zeit.
+    static var messageTimeFactor = 1.0
     private static let undoBarSeconds = 8.0
     private static let toastSeconds = 3.0
     /// So lange bleibt der Bildschirm nach der letzten Eingabe an.
@@ -177,7 +179,7 @@ final class AppModel: ObservableObject {
         toast = text
         UIAccessibility.post(notification: .announcement, argument: text)
         toastTimer?.cancel()
-        toastTimer = after(AppModel.toastSeconds) { $0.toast = nil }
+        toastTimer = after(AppModel.toastSeconds * AppModel.messageTimeFactor) { $0.toast = nil }
     }
 
     private func showUndoBar(_ text: String, action: String = "Rückgängig", _ perform: @escaping () -> Void) {
@@ -185,7 +187,7 @@ final class AppModel: ObservableObject {
         undoBar = UndoBar(text: text, action: action, perform: perform)
         UIAccessibility.post(notification: .announcement, argument: "\(text). \(action) möglich.")
         undoBarTimer?.cancel()
-        undoBarTimer = after(AppModel.undoBarSeconds) { $0.undoBar = nil }
+        undoBarTimer = after(AppModel.undoBarSeconds * AppModel.messageTimeFactor) { $0.undoBar = nil }
     }
 
     /// Eine schon überholte Leiste darf nichts mehr tun.
