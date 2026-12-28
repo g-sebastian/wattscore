@@ -1,0 +1,60 @@
+name: iOS
+
+on:
+  push:
+    branches: [ios]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: logik
+            device: iPhone 17
+            tests: WattScoreTests
+          - name: iphone-17
+            device: iPhone 17
+            tests: WattScoreUITests
+          - name: iphone-se
+            device: iPhone SE (3rd generation)
+            tests: WattScoreUITests
+    name: ${{ matrix.name }}
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projekt erzeugen
+        run: brew install xcodegen && xcodegen generate
+      - name: Testen
+        env:
+          DEVICE: ${{ matrix.device }}
+          TESTS: ${{ matrix.tests }}
+        run: |
+          set -o pipefail
+          id=$(xcrun simctl create Test "$DEVICE")
+          xcodebuild test -project WattScore.xcodeproj -scheme WattScore \
+            -destination "id=$id" -only-testing:"$TESTS" \
+            -resultBundlePath build/result.xcresult CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning: .*\.swift|\.swift.*warning:|Test Case|Executed|TEST|failed" 
+      - name: Bilder sammeln
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/bilder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            ios/build/bilder
+            ios/build.log

@@ -1,0 +1,4 @@
+# Wird von XcodeGen aus project.yml erzeugt
+*.xcodeproj
+Info.plist
+build/

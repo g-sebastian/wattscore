@@ -1,0 +1,58 @@
+name: WattScore
+options:
+  bundleIdPrefix: com.watten
+  developmentLanguage: de
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.4"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  WattScore:
+    type: application
+    platform: iOS
+    sources: [WattScore]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.watten.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: WattScore
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [de]
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+  WattScoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [WattScoreTests]
+    dependencies:
+      - target: WattScore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  WattScoreUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [WattScoreUITests]
+    dependencies:
+      - target: WattScore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  WattScore:
+    build:
+      targets:
+        WattScore: all
+    test:
+      targets: [WattScoreTests, WattScoreUITests]
